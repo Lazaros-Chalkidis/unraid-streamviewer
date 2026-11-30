@@ -152,7 +152,7 @@ STATS_GEO_LOOKUP="0"
 LIB_SECTIONS_OPEN="0"
 CFGEOF
 
-PLG_DESCRIPTION="A real-time media stream monitor and statistics tracker for Plex, Jellyfin and Emby. View active streams directly from the dashboard, and track detailed watch history through a dedicated statistics page."
+PLG_DESCRIPTION="A real-time media stream monitor and statistics tracker for Plex, Jellyfin, Emby and Tofa. View active streams directly from the dashboard, and track detailed watch history through a dedicated statistics page."
 
 PLG_OLD_PACKAGES='[ -f /var/lib/pkgtools/packages/&name;-&version; ] || exit 0
 STAMP=$(date +%Y-%m-%d,%T)
