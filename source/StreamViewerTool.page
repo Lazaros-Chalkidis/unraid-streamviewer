@@ -22,7 +22,7 @@ $statsEnabled = (($cfg['STATS_ENABLED'] ?? '0') === '1');
 $svt_geo_off  = (($cfg['STATS_GEO_LOOKUP'] ?? '0') === '1') ? '' : 'Lookup is off. Turn on Viewer locations in Settings.';
 
 $svt_active_types = StreamViewerEndpoint::activeServerTypes();
-$svt_type_labels  = ['plex' => 'Plex', 'jellyfin' => 'Jellyfin', 'emby' => 'Emby'];
+$svt_type_labels  = ['plex' => 'Plex', 'jellyfin' => 'Jellyfin', 'emby' => 'Emby', 'tofa' => 'Tofa'];
 
 $svt_light    = StreamViewerEndpoint::lightTheme();
 $lightClass   = $svt_light ? ' svt-light' : '';
@@ -633,7 +633,7 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
           <div class="svt-filters">
             <select id="svt-dl-server" class="svt-select svt-select--sm" aria-label="Filter by server">
               <option value="">All servers</option>
-              <?php foreach ($svt_active_types as $t): if ($t === 'plex') continue; ?>
+              <?php foreach ($svt_active_types as $t): if (!in_array($t, ['jellyfin', 'emby'], true)) continue; ?>
               <option value="<?= htmlspecialchars($t) ?>"><?= htmlspecialchars($svt_type_labels[$t]) ?></option>
               <?php endforeach; ?>
             </select>
