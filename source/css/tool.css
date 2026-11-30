@@ -22,6 +22,7 @@
   --svt-plex:      #e5a00d;
   --svt-jf:        #00a4dc;
   --svt-emby:      #52b54b;
+  --svt-tofa:      #b183ef;
 
   --svt-dp:        #4caf50;
   --svt-ds:        #2196f3;
@@ -373,6 +374,7 @@
 .svt-badge--plex     { background: rgba(229,160,13,.2);  color: var(--svt-plex); }
 .svt-badge--jellyfin { background: rgba(0,164,220,.2);   color: var(--svt-jf); }
 .svt-badge--emby     { background: rgba(82,181,75,.2);   color: var(--svt-emby); }
+.svt-badge--tofa     { background: rgba(177,131,239,.2); color: var(--svt-tofa); }
 
 .svt-badge--dp { background: rgba(76,175,80,.15);  color: var(--svt-dp); }
 .svt-badge--ds { background: rgba(33,150,243,.15); color: var(--svt-ds); }
