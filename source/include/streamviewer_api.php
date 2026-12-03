@@ -22,6 +22,8 @@ final class StreamViewerEndpoint
     private const TOFA_UUID            = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
     private const SILO_API             = '/api/v2';
     private const SILO_SESSION_ID      = '[A-Za-z0-9._-]{1,128}';
+    // Signed poster paths relative to the server base; no segment may start with a dot.
+    private const SILO_POSTER_PATH     = '#^api/v2/(?:artwork|item-posters)(?:/[A-Za-z0-9_~%-][A-Za-z0-9._~%-]*)+(?:\?[^\s\#]*)?$#D';
 
     private const PLEX_CLIENT_ID       = 'stream-viewer-unraid';
     private const PLEX_PRODUCT         = 'Stream Viewer for Unraid';
@@ -2701,6 +2703,7 @@ final class StreamViewerEndpoint
         $allowed  = false;
         $authHead = [];
         $tofaArtwork = false;
+        $siloPoster = false;
         foreach ($this->getEnabledServers($this->loadCfg()) as $srv) {
             $base = $srv['url'] . '/';
             if (strncmp($url, $base, strlen($base)) !== 0) continue;
@@ -2708,6 +2711,10 @@ final class StreamViewerEndpoint
             if ($srv['type'] === 'plex') {
                 if (strncmp($rest, 'photo/:/transcode?', 18) !== 0) continue;
                 $authHead[] = 'X-Plex-Token: ' . $srv['token'];
+            } elseif ($srv['type'] === 'silo') {
+                // Silo poster links are signed; never send the API key to them.
+                if (!preg_match(self::SILO_POSTER_PATH, $rest)) continue;
+                $siloPoster = true;
             } else {
                 $tofa = $srv['type'] === 'tofa';
                 $pattern = $tofa
@@ -2758,6 +2765,14 @@ final class StreamViewerEndpoint
                 $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
             }
         }
+        if ($siloPoster && $status >= 300 && $status < 400) {
+            $target = (string)curl_getinfo($ch, CURLINFO_REDIRECT_URL);
+            if ($this->isSiloPosterRedirect($url, $target)) {
+                curl_setopt($ch, CURLOPT_URL, $target);
+                $body = curl_exec($ch);
+                $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            }
+        }
         curl_close($ch);
 
         $mime = (is_string($body) && $status >= 200 && $status < 300) ? self::imageMime($body) : null;
@@ -2770,6 +2785,21 @@ final class StreamViewerEndpoint
         header('X-Content-Type-Options: nosniff');
         echo $body;
         exit;
+    }
+
+    private function isSiloPosterRedirect(string $from, string $to): bool
+    {
+        $base = parse_url($from);
+        $target = parse_url($to);
+        if (!$base || !$target || isset($target['user']) || isset($target['pass']) || isset($target['fragment'])) return false;
+        foreach (['scheme', 'host', 'port'] as $part) {
+            if (($target[$part] ?? null) !== ($base[$part] ?? null)) return false;
+        }
+        $prefix = (string)preg_replace('#/api/v2/(?:artwork|item-posters)/.*$#D', '', $base['path'] ?? '');
+        $path = $target['path'] ?? '';
+        if (!str_starts_with($path, $prefix . '/')) return false;
+        $relative = substr($path, strlen($prefix) + 1) . (isset($target['query']) ? '?' . $target['query'] : '');
+        return (bool)preg_match(self::SILO_POSTER_PATH, $relative);
     }
 
     private function isTofaArtworkRedirect(string $from, string $to): bool
