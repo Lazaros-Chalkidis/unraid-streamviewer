@@ -15,11 +15,13 @@ final class StreamViewerEndpoint
     private const PLUGIN_NAME          = 'streamviewer';
     private const CFG_FILE             = '/boot/config/plugins/streamviewer/streamviewer.cfg';
     private const MAX_SERVERS          = 10;
-    private const VALID_TYPES          = ['plex', 'jellyfin', 'emby', 'tofa'];
+    private const VALID_TYPES          = ['plex', 'jellyfin', 'emby', 'tofa', 'silo'];
     private const TOFA_API             = '/api/v1';
     private const TOFA_NOW_PLAYING     = '/system/activity/now-playing';
     private const TOFA_SESSIONS        = '/system/playback/sessions';
     private const TOFA_UUID            = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
+    private const SILO_API             = '/api/v2';
+    private const SILO_SESSION_ID      = '[A-Za-z0-9._-]{1,128}';
 
     private const PLEX_CLIENT_ID       = 'stream-viewer-unraid';
     private const PLEX_PRODUCT         = 'Stream Viewer for Unraid';
@@ -2468,6 +2470,95 @@ final class StreamViewerEndpoint
     private function tofaQuality(string $resolution): string
     {
         return $resolution === '4k' ? '4K' : ($resolution === '' ? '' : $resolution . 'p');
+    }
+
+    private function parseSiloBody(array $srv, string $body): array
+    {
+        $data = json_decode($body, true);
+        if (!is_array($data) || !is_array($data['items'] ?? null)) {
+            return ['ok' => false, 'sessions' => [], 'error' => 'Invalid Silo sessions response'];
+        }
+
+        $sessions = [];
+        foreach ($data['items'] as $entry) {
+            if (!is_array($entry)) continue;
+            $id = $this->str($entry['session_id'] ?? '');
+            if ($id === '') continue;
+            // Silo omits empty fields or sends "", so the first non-empty key wins.
+            $text = function (string ...$keys) use ($entry): string {
+                foreach ($keys as $key) {
+                    $value = $this->str($entry[$key] ?? '');
+                    if ($value !== '') return $value;
+                }
+                return '';
+            };
+
+            $type = $text('media_type');
+            $playType = match ($text('effective_play_method', 'play_method')) {
+                'transcode' => 'transcode',
+                'remux', 'direct_stream' => 'direct_stream',
+                default => 'direct_play',
+            };
+            $transcoding = $playType === 'transcode';
+            $state = !empty($entry['is_paused']) ? 'paused' : 'playing';
+            $source = $this->siloResolution($text('source_video_resolution'));
+            $target = $transcoding ? $this->siloResolution($text('target_resolution')) : '';
+            $resolution = $target ?: $source;
+            $bitrate = $this->int($entry['stream_bitrate_kbps'] ?? $entry['target_bitrate_kbps'] ?? $entry['source_bitrate_kbps'] ?? 0);
+            $client = $text('client_name');
+            $version = $text('client_version');
+            $subtitle = is_array($entry['subtitle'] ?? null) ? $entry['subtitle'] : [];
+            $poster = $text('poster_url');
+
+            $sessions[$id] = $this->normalizeSession([
+                'server_name'    => $srv['name'],
+                'server_id'      => $srv['id'] ?? 0,
+                'server_type'    => 'silo',
+                'session_id'     => $id,
+                'session_key'    => $id,
+                'title'          => $this->buildTitle([
+                    'type'             => $type === 'episode' ? 'episode' : 'video',
+                    'title'            => $text('media_title'),
+                    'grandparentTitle' => $text('series_title'),
+                    'parentIndex'      => $entry['season_number'] ?? 0,
+                    'index'            => $entry['episode_number'] ?? 0,
+                ]) ?: 'Unknown',
+                'media_type'     => in_array($type, ['episode', 'movie'], true) ? $type : 'video',
+                'user'           => $text('profile_name', 'username') ?: 'Unknown',
+                'device'         => $text('client_label', 'client_name') ?: 'Unknown',
+                'client'         => $client !== '' && $version !== '' ? $client . ' ' . $version : $client,
+                'platform'       => $text('device_platform'),
+                'ip_address'     => $text('client_ip'),
+                'state'          => $state,
+                'play_type'      => $playType,
+                'duration_ms'    => (int)round($this->float($entry['file_duration'] ?? 0) * 1000),
+                'progress_ms'    => (int)round($this->float($entry['position_seconds'] ?? 0) * 1000),
+                'quality'        => $this->tofaQuality($source ?: $resolution),
+                'stream_resolution' => $resolution,
+                'resolution_label'  => ($source !== '' && $target !== '' && $source !== $target)
+                    ? $this->tofaQuality($source) . ' → ' . $this->tofaQuality($target) : '',
+                'bitrate'        => $bitrate,
+                'bandwidth_kbps' => $state === 'paused' ? 0 : $bitrate,
+                'video_codec'    => $text('source_video_codec'),
+                'audio_codec'    => !empty($entry['transcode_audio'])
+                    ? $text('target_audio_codec', 'source_audio_codec') : $text('source_audio_codec'),
+                'audio_channels' => $this->int($entry['target_audio_channels'] ?? $entry['source_audio_channels'] ?? 0),
+                'subtitle_language'     => $this->str($subtitle['language'] ?? ''),
+                'subtitle_codec'        => $this->str($subtitle['codec'] ?? ''),
+                'transcode_video_codec' => $transcoding ? $text('target_video_codec') : '',
+                'hw_accel'              => $transcoding ? ($text('transcode_hw_accel') ?: 'SW') : '',
+                'transcode_reasons'     => implode(', ', array_filter((array)($entry['adaptation_reasons'] ?? []), 'is_string')),
+                'thumb_url'      => (str_starts_with($poster, '/') && !str_starts_with($poster, '//'))
+                    ? $srv['url'] . $poster : '',
+            ]);
+        }
+
+        return ['ok' => true, 'sessions' => array_values($sessions)];
+    }
+
+    private function siloResolution(string $value): string
+    {
+        return $this->tofaResolution($value);
     }
 
     private function buildTitle(array $item): string
