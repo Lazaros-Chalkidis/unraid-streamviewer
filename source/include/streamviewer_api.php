@@ -2537,7 +2537,9 @@ final class StreamViewerEndpoint
             $transcoding = $playType === 'transcode';
             $state = !empty($entry['is_paused']) ? 'paused' : 'playing';
             $source = $this->siloResolution($text('source_video_resolution'));
-            $target = $transcoding ? $this->siloResolution($text('target_resolution')) : '';
+            $target = $transcoding
+                ? $this->siloTargetResolution($text('target_resolution'), $source, $this->int($entry['source_video_height'] ?? 0))
+                : '';
             $resolution = $target ?: $source;
             $bitrate = $this->int($entry['stream_bitrate_kbps'] ?? $entry['target_bitrate_kbps'] ?? $entry['source_bitrate_kbps'] ?? 0);
             $client = $text('client_name');
@@ -2581,7 +2583,11 @@ final class StreamViewerEndpoint
                 'subtitle_language'     => $this->str($subtitle['language'] ?? ''),
                 'subtitle_codec'        => $this->str($subtitle['codec'] ?? ''),
                 'transcode_video_codec' => $transcoding ? $text('target_video_codec') : '',
-                'hw_accel'              => $transcoding ? ($text('transcode_hw_accel') ?: 'SW') : '',
+                'hw_accel'              => $transcoding ? match (strtolower($text('transcode_hw_accel'))) {
+                    '', 'none', 'software' => 'SW',
+                    'auto' => 'YES',
+                    default => $text('transcode_hw_accel'),
+                } : '',
                 'transcode_reasons'     => implode(', ', array_filter((array)($entry['adaptation_reasons'] ?? []), 'is_string')),
                 'thumb_url'      => (str_starts_with($poster, '/') && !str_starts_with($poster, '//'))
                     ? $srv['url'] . $poster : '',
@@ -2594,6 +2600,21 @@ final class StreamViewerEndpoint
     private function siloResolution(string $value): string
     {
         return $this->tofaResolution($value);
+    }
+
+    // Silo names a transcode by its exact output height, which for a wide film sits
+    // below its class (a 3840x1600 file at the 720p class is 534p). Scale it back by
+    // the source's own height-to-class ratio and snap to the nearest class.
+    private function siloTargetResolution(string $target, string $sourceClass, int $sourceHeight): string
+    {
+        $classHeight = $sourceClass === '4k' ? 2160 : (int)$sourceClass;
+        if (!preg_match('/(\d{3,4})[pi]?$/i', $target, $m) || $sourceHeight <= 0 || $sourceHeight >= $classHeight) {
+            return $this->siloResolution($target);
+        }
+        $height = (int)$m[1] * $classHeight / $sourceHeight;
+        $classes = ['480' => 480, '576' => 576, '720' => 720, '1080' => 1080, '1440' => 1440, '4k' => 2160];
+        uasort($classes, static fn($a, $b) => abs($a - $height) <=> abs($b - $height));
+        return (string)array_key_first($classes);
     }
 
     private function buildTitle(array $item): string
