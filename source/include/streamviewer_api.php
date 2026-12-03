@@ -21,7 +21,7 @@ final class StreamViewerEndpoint
     private const TOFA_SESSIONS        = '/system/playback/sessions';
     private const TOFA_UUID            = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
     private const SILO_API             = '/api/v2';
-    private const SILO_SESSION_ID      = '[A-Za-z0-9._-]{1,128}';
+    private const SILO_SESSION_ID      = '[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}';
     // Signed poster paths relative to the server base; no segment may start with a dot.
     private const SILO_POSTER_PATH     = '#^api/v2/(?:artwork|item-posters)(?:/[A-Za-z0-9_~%-][A-Za-z0-9._~%-]*)+(?:\?[^\s\#]*)?$#D';
 
@@ -4653,6 +4653,7 @@ final class StreamViewerEndpoint
             'plex'             => $this->killPlexSession($url, $token, $sessionKey, $plexUuid, $reason),
             'jellyfin', 'emby' => $this->killJfSession($type, $url, $token, $sessionId, $reason),
             'tofa'             => $this->killTofaSession($url, $token, $sessionId, $reason),
+            'silo'             => $this->killSiloSession($url, $token, $sessionId, $reason),
             default            => ['ok' => false, 'error' => 'Unsupported'],
         };
         $this->json($result);
@@ -4671,6 +4672,17 @@ final class StreamViewerEndpoint
             404 => 'The Tofa stream has already ended or cannot be stopped',
             default => "HTTP {$code}",
         }];
+    }
+
+    private function killSiloSession(string $url, string $token, string $sessionId, string $reason): array
+    {
+        if (!preg_match('#^' . self::SILO_SESSION_ID . '$#D', $sessionId)) return ['ok' => false, 'error' => 'Invalid Silo session ID'];
+        $url .= self::SILO_API . '/admin/sessions/' . rawurlencode($sessionId) . '/terminate';
+        $body = json_encode(['reason' => $reason], JSON_INVALID_UTF8_SUBSTITUTE);
+        [, $code, $error] = $this->httpSendJson($url, $body, $this->mediaAuthHeaders('silo', $token));
+        if ($error !== null) return ['ok' => false, 'error' => $error];
+        if ($code >= 200 && $code < 300) return ['ok' => true];
+        return ['ok' => false, 'error' => $this->siloHttpError($code, 'stop')];
     }
 
     private function killPlexSession(string $url, string $token, string $sessionKey, string $sessionUuid, string $reason): array
