@@ -13,6 +13,7 @@
   --sv-jf:      #00a4dc;
   --sv-emby:    #52b54b;
   --sv-tofa:    #b183ef;
+  --sv-silo:    #f0716a;
   --sv-radius:  6px;
   --sv-row-gap: .55rem;
 
@@ -427,6 +428,7 @@
 .sv-stream__server-type--jellyfin { background: rgba(0,164,220,.2);   color: var(--sv-jf);     border: 0.1em solid rgba(0,164,220,.25); }
 .sv-stream__server-type--emby     { background: rgba(82,181,74,.2);   color: var(--sv-emby);   border: 0.1em solid rgba(82,181,74,.25); }
 .sv-stream__server-type--tofa     { background: rgba(177,131,239,.2); color: var(--sv-tofa);   border: 0.1em solid rgba(177,131,239,.25); }
+.sv-stream__server-type--silo     { background: rgba(240,113,106,.2); color: var(--sv-silo);   border: 0.1em solid rgba(240,113,106,.25); }
 
 .sv-footer {
   display: flex; align-items: center; justify-content: space-between;
