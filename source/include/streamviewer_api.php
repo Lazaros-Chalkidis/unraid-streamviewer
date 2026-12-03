@@ -4330,6 +4330,7 @@ final class StreamViewerEndpoint
             'jellyfin' => $this->fetchJfLibraries($srv),
             'emby'     => $this->fetchJfLibraries($srv),
             'tofa'     => $this->fetchTofaLibraries($srv),
+            'silo'     => $this->fetchSiloLibraries($srv),
             default    => null,
         };
     }
@@ -4364,6 +4365,33 @@ final class StreamViewerEndpoint
                 },
                 'total_items'   => $this->int($item['stats']['item_count'] ?? 0),
                 'episode_count' => $this->int($item['stats']['episode_count'] ?? 0),
+            ];
+        }
+        return $libraries;
+    }
+
+    private function fetchSiloLibraries(array $srv): ?array
+    {
+        $url = $srv['url'] . self::SILO_API . '/admin/insights/library';
+        [$body, $code] = $this->httpGet($url, $this->mediaAuthHeaders('silo', $srv['token']), followRedirects: false);
+        return $code === 200 && $body !== null ? $this->parseSiloLibraries($body) : null;
+    }
+
+    private function parseSiloLibraries(string $body): ?array
+    {
+        $rows = json_decode($body, true)['libraries'] ?? null;
+        if (!is_array($rows)) return null;
+
+        $libraries = [];
+        foreach ($rows as $item) {
+            $id = $this->str($item['library_id'] ?? '');
+            if ($id === '') continue;
+            $libraries[] = [
+                'id'            => $id,
+                'name'          => $this->str($item['name'] ?? ''),
+                'type'          => 'other',
+                'total_items'   => $this->int($item['titles'] ?? 0),
+                'episode_count' => 0,
             ];
         }
         return $libraries;
