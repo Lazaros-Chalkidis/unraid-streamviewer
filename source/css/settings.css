@@ -120,7 +120,9 @@
 }
 #svPlexPanel,
 #svJellyfinPanel,
-#svEmbyPanel {
+#svEmbyPanel,
+#svTofaPanel,
+#svSiloPanel {
   padding: .75rem;
 }
 

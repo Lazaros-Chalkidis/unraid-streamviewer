@@ -1,6 +1,6 @@
 # Stream Viewer for Unraid
 
-A real time media stream monitor and statistics tracker for Unraid. View active streams from your Plex, Jellyfin and Emby servers directly from the dashboard, and track watch history, library content and user activity through a dedicated statistics page.
+A real time media stream monitor and statistics tracker for Unraid. View active streams from your Plex, Jellyfin, Emby, Tofa and Silo servers directly from the dashboard, and track watch history, library content and user activity through a dedicated statistics page.
 
 <p align="center">
   <img src="https://img.shields.io/github/v/release/Lazaros-Chalkidis/unraid-streamviewer?label=Latest%20Version&color=blue" style="margin: 4px;" />&nbsp;
@@ -14,12 +14,12 @@ A real time media stream monitor and statistics tracker for Unraid. View active 
 
 **Dashboard Widget**
 - Monitor active streams in real-time from the Unraid dashboard
-- Multi-server support for up to 10 Plex, Jellyfin and Emby servers simultaneously
+- Multi-server support for up to 10 Plex, Jellyfin, Emby, Tofa and Silo servers simultaneously
 - Stream details including user, device, IP address, playback progress, resolution and bitrate
 - Custom SVG media type icons for movies, series, music and photos
 - Visual indicators for Direct Play, Direct Stream, Transcode and Paused sessions, with transcodes listed first
 - Technical details row per stream (video codec, bit depth, HDR, audio codec and channels, spatial audio, container, subtitles, hardware or software transcoding)
-- Transcode speed badge for Plex, transcode reasons and buffer for Jellyfin and Emby
+- Transcode speed for Plex and Tofa, transcode reasons for Jellyfin, Emby, Tofa and Silo, and transcode buffer for Jellyfin and Emby
 - Bandwidth per stream with a mini live chart
 - Collapsible Synopsis section with thumbnail, description and dominant color tinting from cover art
 - Footer with the total CPU and RAM of the media server containers and the total bandwidth of all streams
@@ -52,6 +52,8 @@ Under Tools > Viewers Suite > Stream Viewer. Every tab except Active Stream/s ne
 **Server Integration**
 - Plex sign-in at plex.tv with automatic server discovery. The account token is never stored
 - Jellyfin and Emby by server URL and API key, with Test Connection before adding
+- Tofa by direct server URL and API key, with live streams, watch history recording and library counts
+- Silo by server URL and a scoped API key, with live streams, watch history recording and library counts
 - A server that moved is found again after three failed checks: Plex through plex.tv, Jellyfin and Emby among the Docker containers on the same Unraid
 - Detection of a local Plex container that is reached through a remote address, with a one-click switch to the local one
 
@@ -79,7 +81,7 @@ https://raw.githubusercontent.com/Lazaros-Chalkidis/unraid-streamviewer/main/str
 
 ## Configuration
 
-After installation, go to Settings > Stream Viewer Settings, in the User Utilities group. The page has four tabs: Settings, Plex, Jellyfin and Emby. Nothing is saved until you press Apply. Reset to Defaults puts the switches of the Settings tab back and leaves your servers alone.
+After installation, go to Settings > Stream Viewer Settings, in the User Utilities group. The six tabs are Settings, Plex, Jellyfin, Emby, Tofa and Silo. Press Apply to save changes.
 
 **Servers**
 
@@ -88,6 +90,8 @@ After installation, go to Settings > Stream Viewer Settings, in the User Utiliti
 | Plex | Connect with Plex opens plex.tv in a new browser tab. Sign in and allow Stream Viewer, then pick an address for each server that is listed and press Add |
 | Jellyfin | Display Name, Server URL and an API Key made in the server dashboard under API Keys. Test Connection tries them, Add Server adds the server |
 | Emby | Same as Jellyfin |
+| Tofa | Display Name, direct server URL (default port 33333) and an API key from Admin > Settings > API. Choose **Read only** to monitor streams or **Read only, can stop streams** to use the Stop button. Run Test Connection, then Add Server and Apply. |
+| Silo | Display Name, server URL (default port 8090) and an API key made on an admin account with the **admin:monitor:read** scope. Add **admin:sessions:control** to use the Stop button. Run Test Connection, then Add Server and Apply. |
 
 Up to 10 servers in total. A configured server can be renamed, switched off or removed.
 
@@ -146,6 +150,8 @@ The same options for the Active Stream/s tab of the statistics page, kept separa
 | Plex | Yes | Yes, with Plex Pass | Speed | No | Sign in at plex.tv |
 | Jellyfin | Yes | Yes | Reasons, buffer | Yes | URL and API key |
 | Emby | Yes | Yes | Reasons, buffer | Yes | URL and API key |
+| Tofa | Yes | Yes, with stop permission | Reasons, speed | No | Direct URL and API key |
+| Silo | Yes | Yes, with stop scope | Reasons | No | URL and scoped API key |
 
 ## Security
 

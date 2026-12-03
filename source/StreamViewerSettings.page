@@ -15,7 +15,7 @@ require_once '/usr/local/emhttp/plugins/streamviewer/include/streamviewer_api.ph
 const SV_PLUGIN      = 'streamviewer';
 const SV_CFG_FILE    = '/boot/config/plugins/streamviewer/streamviewer.cfg';
 const SV_MAX_SERVERS = 10;
-const SV_VALID_TYPES = ['plex', 'jellyfin', 'emby'];
+const SV_VALID_TYPES = ['plex', 'jellyfin', 'emby', 'tofa', 'silo'];
 const SV_INTERVALS   = ['5', '10', '20', '30', '50', '80', '100', '150', '200', '250', '300'];
 const SV_MAX_STREAMS = ['0', '5', '10', '20', '50'];
 const SV_BW_CAPS     = ['50', '100', '200', '500', '1000'];
@@ -266,7 +266,7 @@ for ($i = 1; $i <= SV_MAX_SERVERS; $i++) {
     }
 }
 
-$srv_count = ['plex' => 0, 'jellyfin' => 0, 'emby' => 0];
+$srv_count = array_fill_keys(SV_VALID_TYPES, 0);
 foreach ($servers_data as $sd) {
     if (isset($srv_count[$sd['type']])) $srv_count[$sd['type']]++;
 }
@@ -301,6 +301,12 @@ $lightClass   = $sv_light ? ' sv-light' : '';
     </div>
     <div class="sv-tab<?= $active_tab === 'emby'     ? ' active' : '' ?>" id="svTabEmby"     role="button" tabindex="0">
       <span class="sv-tabicon" style="color:#52b54b;">▣</span> Emby
+    </div>
+    <div class="sv-tab<?= $active_tab === 'tofa'     ? ' active' : '' ?>" id="svTabTofa"     role="button" tabindex="0">
+      <span class="sv-tabicon" style="color:#b183ef;">◆</span> Tofa
+    </div>
+    <div class="sv-tab<?= $active_tab === 'silo'     ? ' active' : '' ?>" id="svTabSilo"     role="button" tabindex="0">
+      <span class="sv-tabicon" style="color:#f0716a;">●</span> Silo
     </div>
   </div>
 
@@ -871,53 +877,62 @@ $lightClass   = $sv_light ? ' sv-light' : '';
 
     </div>
 
-    <div id="svEmbyPanel" style="<?= $active_tab !== 'emby' ? 'display:none;' : '' ?>">
+    <?php foreach ([
+        'emby' => ['name' => 'Emby', 'icon' => '▣', 'color' => '#52b54b', 'port' => 8096,
+                   'hint' => 'Dashboard → Administration → API Keys → + New.'],
+        'tofa' => ['name' => 'Tofa', 'icon' => '◆', 'color' => '#b183ef', 'port' => 33333,
+                   'hint' => 'In Tofa, go to Admin → Settings → API. Choose Read only for monitoring or Read only, can stop streams to enable stopping playback.'],
+        'silo' => ['name' => 'Silo', 'icon' => '●', 'color' => '#f0716a', 'port' => 8090,
+                   'hint' => 'In Silo, create an API key on an admin account with the admin:monitor:read scope. Add admin:sessions:control to enable stopping playback.'],
+    ] as $type => $formMeta): $serverLabel = $formMeta['name']; ?>
+    <div id="sv<?= $serverLabel ?>Panel" style="<?= $active_tab !== $type ? 'display:none;' : '' ?>">
 
       <div class="sv-card">
         <div class="sv-card-hd">
-          <span style="color:#52b54b;">▣</span>&nbsp;Add Emby Server
+          <span style="color:<?= $formMeta['color'] ?>;"><?= $formMeta['icon'] ?></span>&nbsp;Add <?= $serverLabel ?> Server
           <span class="sv-pill">Manual</span>
         </div>
         <div class="sv-card-bd">
           <div class="sv-jf-add-fields">
             <div class="sv-server-field">
-              <label class="sv-field-label">Display Name</label>
-              <input type="text" id="svEmbyName" class="form-control" placeholder="e.g. Home Emby" maxlength="64">
+              <label class="sv-field-label" for="sv<?= $serverLabel ?>Name">Display Name</label>
+              <input type="text" id="sv<?= $serverLabel ?>Name" class="form-control" placeholder="e.g. Home <?= $serverLabel ?>" maxlength="64">
             </div>
             <div class="sv-server-field sv-server-field--wide">
-              <label class="sv-field-label">Server URL</label>
-              <input type="text" id="svEmbyUrl" class="form-control" placeholder="http://192.168.1.x:8096">
+              <label class="sv-field-label" for="sv<?= $serverLabel ?>Url"><?= $type === 'tofa' ? 'Direct Server URL' : 'Server URL' ?></label>
+              <input type="text" id="sv<?= $serverLabel ?>Url" class="form-control" placeholder="http://192.168.1.x:<?= $formMeta['port'] ?>">
             </div>
             <div class="sv-server-field sv-server-field--wide">
-              <label class="sv-field-label">API Key</label>
-              <input type="text" id="svEmbyToken" class="form-control sv-masked-input"
-                placeholder="Dashboard → API Keys → New key" autocomplete="off">
-              <div class="sv-hint">Dashboard → Administration → API Keys → + New.</div>
+              <label class="sv-field-label" for="sv<?= $serverLabel ?>Token">API Key</label>
+              <input type="text" id="sv<?= $serverLabel ?>Token" class="form-control sv-masked-input"
+                placeholder="<?= in_array($type, ['tofa', 'silo'], true) ? 'Paste your ' . $serverLabel . ' API key' : 'Dashboard → API Keys → New key' ?>" autocomplete="off">
+              <div class="sv-hint"><?= $formMeta['hint'] ?></div>
             </div>
           </div>
           <div style="margin-top:.75rem;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
-            <button type="button" id="svEmbyTestBtn" class="sv-test-btn">
+            <button type="button" id="sv<?= $serverLabel ?>TestBtn" class="sv-test-btn">
               <i class="fa fa-plug"></i> Test Connection
             </button>
-            <button type="button" id="svEmbyAddBtn" class="sv-add-btn">
+            <button type="button" id="sv<?= $serverLabel ?>AddBtn" class="sv-add-btn">
               <i class="fa fa-plus"></i> Add Server
             </button>
-            <span id="svEmbyTestResult" class="sv-inline-result" style="display:none;"></span>
+            <span id="sv<?= $serverLabel ?>TestResult" class="sv-inline-result" style="display:none;" role="status"></span>
           </div>
 
-          <div class="sv-accordion<?= $collapsed('emby') ?>" id="svEmbyServersAccordion" style="margin-top:1rem;">
-            <div class="sv-accordion-hd" id="svEmbyServersAccordionHd">
-              <span>Configured Emby Servers</span>
-              <span class="sv-pill sv-pill--count" id="svEmbyCountPill">0</span>
+          <div class="sv-accordion<?= $collapsed($type) ?>" id="sv<?= $serverLabel ?>ServersAccordion" style="margin-top:1rem;">
+            <div class="sv-accordion-hd" id="sv<?= $serverLabel ?>ServersAccordionHd">
+              <span>Configured <?= $serverLabel ?> Servers</span>
+              <span class="sv-pill sv-pill--count" id="sv<?= $serverLabel ?>CountPill">0</span>
             </div>
-            <div class="sv-accordion-bd" id="svEmbyServersAccordionBd">
-              <div id="svEmbyServerList"></div>
+            <div class="sv-accordion-bd" id="sv<?= $serverLabel ?>ServersAccordionBd">
+              <div id="sv<?= $serverLabel ?>ServerList"></div>
             </div>
           </div>
         </div>
       </div>
 
     </div>
+    <?php endforeach; ?>
 
   <?php for ($i = 1; $i <= SV_MAX_SERVERS; $i++): ?>
   <input type="hidden" name="SERVER<?= $i ?>_ENABLED" id="svHidEnabled<?= $i ?>" value="0" autocomplete="off">
@@ -974,7 +989,7 @@ $lightClass   = $sv_light ? ' sv-light' : '';
             <span class="sv-credits-title">Stream Viewer</span>
             <span class="sv-credits-suite">part of VIEWERS Suite</span>
           </div>
-          <div class="sv-credits-desc">Real-time media stream monitor and statistics tracker for Plex, Jellyfin and Emby.</div>
+          <div class="sv-credits-desc">Real-time media stream monitor and statistics tracker for Plex, Jellyfin, Emby, Tofa and Silo.</div>
           <div class="sv-credits-links">
             <a href="https://github.com/Lazaros-Chalkidis" target="_blank" rel="noopener" class="sv-credits-link">
               <i class="fa fa-github"></i><span>GitHub Profile</span><i class="fa fa-external-link sv-credits-link-ext"></i>
@@ -1026,6 +1041,8 @@ var SV_TYPES = {
     plex:     { label: 'Plex',     color: '#e5a00d' },
     jellyfin: { label: 'Jellyfin', color: '#00a4dc' },
     emby:     { label: 'Emby',     color: '#52b54b' },
+    tofa:     { label: 'Tofa',     color: '#b183ef' },
+    silo:     { label: 'Silo',     color: '#f0716a' },
 };
 
 var cards = [];
@@ -1569,7 +1586,7 @@ function testJellyfinServer() {
     });
 }
 
-var SV_ACCORDIONS = { plex: 'svPlexServersAccordion', jellyfin: 'svJfServersAccordion', emby: 'svEmbyServersAccordion' };
+var SV_ACCORDIONS = { plex: 'svPlexServersAccordion', jellyfin: 'svJfServersAccordion', emby: 'svEmbyServersAccordion', tofa: 'svTofaServersAccordion', silo: 'svSiloServersAccordion' };
 
 function svFoldPref(id, closed) {
     try {
@@ -1665,6 +1682,8 @@ function renderAllCards() {
     renderListForType('plex',     'svPlexServerList',  'svPlexCountPill');
     renderListForType('jellyfin', 'svJfServerList',    'svJfCountPill');
     renderListForType('emby',     'svEmbyServerList',  'svEmbyCountPill');
+    renderListForType('tofa',     'svTofaServerList',  'svTofaCountPill');
+    renderListForType('silo',     'svSiloServerList',  'svSiloCountPill');
     updateCountPill();
 }
 
@@ -1739,11 +1758,11 @@ function showResult(el, ok, msg) {
     el.style.display = '';
 }
 
-function testEmbyServer() {
-    var url   = ((document.getElementById('svEmbyUrl')   || {}).value || '').replace(/\/$/, '');
-    var token = (document.getElementById('svEmbyToken') || {}).value || '';
-    var btn   = document.getElementById('svEmbyTestBtn');
-    var res   = document.getElementById('svEmbyTestResult');
+function testManualServer(type, prefix) {
+    var url   = $.trim(document.getElementById(prefix + 'Url').value).replace(/\/+$/, '');
+    var token = $.trim(document.getElementById(prefix + 'Token').value);
+    var btn   = document.getElementById(prefix + 'TestBtn');
+    var res   = document.getElementById(prefix + 'TestResult');
 
     if (res) res.style.display = 'none';
 
@@ -1762,7 +1781,7 @@ function testEmbyServer() {
         headers:  { 'X-Requested-With': 'XMLHttpRequest' },
         data: {
             action: 'test_connection',
-            type:   'emby',
+            type:   type,
             url:    url,
             token:  token,
             _svt:   window.svToken || '',
@@ -1783,11 +1802,11 @@ function testEmbyServer() {
     });
 }
 
-function addEmbyServer() {
-    var name  = $.trim((document.getElementById('svEmbyName')  || {}).value || '');
-    var url   = $.trim((document.getElementById('svEmbyUrl')   || {}).value || '');
-    var token = $.trim((document.getElementById('svEmbyToken') || {}).value || '');
-    var res   = document.getElementById('svEmbyTestResult');
+function addManualServer(type, prefix) {
+    var name  = $.trim(document.getElementById(prefix + 'Name').value);
+    var url   = $.trim(document.getElementById(prefix + 'Url').value);
+    var token = $.trim(document.getElementById(prefix + 'Token').value);
+    var res   = document.getElementById(prefix + 'TestResult');
     if (!name)  { showResult(res, false, 'Display Name is required.'); return; }
     if (!url)   { showResult(res, false, 'Server URL is required.'); return; }
     if (!token) { showResult(res, false, 'API Key is required.'); return; }
@@ -1796,9 +1815,9 @@ function addEmbyServer() {
     }
 
     var clash = addCard({
-        type:              'emby',
+        type:              type,
         name:              name,
-        url:               url.replace(/\/$/, ''),
+        url:               url.replace(/\/+$/, ''),
         enabled:           true,
         has_token:         true,
         token_placeholder: token,
@@ -1808,16 +1827,20 @@ function addEmbyServer() {
         return;
     }
 
-    document.getElementById('svEmbyName').value  = '';
-    document.getElementById('svEmbyUrl').value   = '';
-    document.getElementById('svEmbyToken').value = '';
-    if (res) res.style.display = 'none';
+    clearManualServerForm(prefix);
     markDirty();
+}
+
+function clearManualServerForm(prefix) {
+    document.getElementById(prefix + 'Name').value = '';
+    document.getElementById(prefix + 'Url').value = '';
+    document.getElementById(prefix + 'Token').value = '';
+    document.getElementById(prefix + 'TestResult').style.display = 'none';
 }
 
 function syncAllToHidden() {
 
-    ['svPlexServerList','svJfServerList','svEmbyServerList'].forEach(function(listId) {
+    ['svPlexServerList','svJfServerList','svEmbyServerList','svTofaServerList','svSiloServerList'].forEach(function(listId) {
         var list = document.getElementById(listId);
         if (!list) return;
         list.querySelectorAll('.sv-server-card').forEach(function(cardEl) {
@@ -1872,6 +1895,8 @@ function setTab(which) {
         plex:     { tab: 'svTabPlex',     panel: 'svPlexPanel'     },
         jellyfin: { tab: 'svTabJellyfin', panel: 'svJellyfinPanel' },
         emby:     { tab: 'svTabEmby',     panel: 'svEmbyPanel'     },
+        tofa:     { tab: 'svTabTofa',     panel: 'svTofaPanel'     },
+        silo:     { tab: 'svTabSilo',     panel: 'svSiloPanel'     },
     };
     Object.keys(tabMap).forEach(function(t) {
         var tab   = document.getElementById(tabMap[t].tab);
@@ -1970,15 +1995,8 @@ function resetDefaults() {
         return;
     }
 
-    if (activeTab === 'emby') {
-        var embyName  = document.getElementById('svEmbyName');
-        var embyUrl   = document.getElementById('svEmbyUrl');
-        var embyToken = document.getElementById('svEmbyToken');
-        var embyRes   = document.getElementById('svEmbyTestResult');
-        if (embyName)  embyName.value  = '';
-        if (embyUrl)   embyUrl.value   = '';
-        if (embyToken) embyToken.value = '';
-        if (embyRes)   embyRes.style.display = 'none';
+    if (activeTab === 'emby' || activeTab === 'tofa' || activeTab === 'silo') {
+        clearManualServerForm('sv' + SV_TYPES[activeTab].label);
         return;
     }
 
@@ -2026,13 +2044,14 @@ function resetDefaults() {
     if (jfTestBtn) jfTestBtn.addEventListener('click', testJellyfinServer);
     if (jfAddBtn)  jfAddBtn.addEventListener('click',  addJellyfinServer);
 
-    var embyTestBtn = document.getElementById('svEmbyTestBtn');
-    var embyAddBtn  = document.getElementById('svEmbyAddBtn');
-    if (embyTestBtn) embyTestBtn.addEventListener('click', testEmbyServer);
-    if (embyAddBtn)  embyAddBtn.addEventListener('click',  addEmbyServer);
+    ['emby', 'tofa', 'silo'].forEach(function(type) {
+        var prefix = 'sv' + SV_TYPES[type].label;
+        document.getElementById(prefix + 'TestBtn').addEventListener('click', function() { testManualServer(type, prefix); });
+        document.getElementById(prefix + 'AddBtn').addEventListener('click', function() { addManualServer(type, prefix); });
+    });
 
-    ['svPlexServersAccordionHd','svJfServersAccordionHd','svEmbyServersAccordionHd'].forEach(function(hdId) {
-        var hd = document.getElementById(hdId);
+    Object.keys(SV_ACCORDIONS).forEach(function(type) {
+        var hd = document.getElementById(SV_ACCORDIONS[type] + 'Hd');
         if (!hd) return;
         var acc0 = hd.closest('.sv-accordion');
         var saved = acc0 ? svFoldPref(acc0.id) : null;
@@ -2103,7 +2122,7 @@ function resetDefaults() {
         });
     });
 
-    ['Widget', 'Plex', 'Jellyfin', 'Emby'].forEach(function(t) {
+    ['Widget', 'Plex', 'Jellyfin', 'Emby', 'Tofa', 'Silo'].forEach(function(t) {
         var el = document.getElementById('svTab' + t);
         if (!el) return;
         el.addEventListener('click',   function()  { setTab(t.toLowerCase()); });
@@ -2219,7 +2238,7 @@ function resetDefaults() {
     var hash     = (window.location.hash || '').replace('#', '');
     var savedTab = '';
     try { savedTab = localStorage.getItem('sv_active_tab') || ''; } catch(_) {}
-    var valid    = ['widget', 'plex', 'jellyfin', 'emby'];
+    var valid    = ['widget'].concat(Object.keys(SV_TYPES));
     var target   = valid.includes(hash) ? hash : valid.includes(savedTab) ? savedTab : 'widget';
     setTab(target);
 

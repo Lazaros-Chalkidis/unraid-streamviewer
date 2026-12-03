@@ -19,7 +19,7 @@ var _loading    = false;
 
 var _activeServerTypes = (_cfg.activeServerTypes && _cfg.activeServerTypes.length)
     ? _cfg.activeServerTypes
-    : ['plex', 'jellyfin', 'emby'];
+    : ['plex', 'jellyfin', 'emby', 'tofa', 'silo'];
 function _hasServerType(t) {
     for (var i = 0; i < _activeServerTypes.length; i++) {
         if (_activeServerTypes[i] === t) return true;
@@ -164,7 +164,7 @@ function loadDailyChart() {
     return fetchJson('get_daily_chart').then(function(data) {
         var daily = data.daily || [];
         var labels = [];
-        var plex = [], jf = [], emby = [];
+        var plex = [], jf = [], emby = [], tofa = [], silo = [];
 
         for (var i = 0; i < daily.length; i++) {
             var d = daily[i];
@@ -174,6 +174,8 @@ function loadDailyChart() {
             plex.push(d.plex || 0);
             jf.push(d.jellyfin || 0);
             emby.push(d.emby || 0);
+            tofa.push(d.tofa || 0);
+            silo.push(d.silo || 0);
         }
 
         var canvas = DOM.chartCanvas();
@@ -194,6 +196,8 @@ function loadDailyChart() {
             { type: 'plex',     label: 'Plex',     data: plex, backgroundColor: '#e5a00d', borderRadius: 2, maxBarThickness: 20 },
             { type: 'jellyfin', label: 'Jellyfin', data: jf,   backgroundColor: '#00a4dc', borderRadius: 2, maxBarThickness: 20 },
             { type: 'emby',     label: 'Emby',     data: emby, backgroundColor: '#52b54b', borderRadius: 2, maxBarThickness: 20 },
+            { type: 'tofa',     label: 'Tofa',     data: tofa, backgroundColor: '#b183ef', borderRadius: 2, maxBarThickness: 20 },
+            { type: 'silo',     label: 'Silo',     data: silo, backgroundColor: '#f0716a', borderRadius: 2, maxBarThickness: 20 },
         ];
         var datasets = [];
         for (var di = 0; di < allDatasets.length; di++) {
@@ -283,6 +287,8 @@ var SERVER_COLORS = {
     'plex':     '#e5a00d',
     'jellyfin': '#00a4dc',
     'emby':     '#52b54b',
+    'tofa':     '#b183ef',
+    'silo':     '#f0716a',
 };
 
 function loadTopMedia() {
@@ -587,6 +593,8 @@ var SERVER_DOT_COLORS = {
     'plex':     '#e5a00d',
     'jellyfin': '#00a4dc',
     'emby':     '#52b54b',
+    'tofa':     '#b183ef',
+    'silo':     '#f0716a',
 };
 
 function loadLibraries() {
@@ -1154,17 +1162,21 @@ function loadGraphs() {
         if (sub) sub.textContent = sub.getAttribute('data-text');
 
         var wt = data.watch_time_daily || [];
-        var wtLabels = [], wtPlex = [], wtJf = [], wtEmby = [];
+        var wtLabels = [], wtPlex = [], wtJf = [], wtEmby = [], wtTofa = [], wtSilo = [];
         for (var i = 0; i < wt.length; i++) {
             wtLabels.push(grFormatDate(wt[i].date));
             wtPlex.push(wt[i].plex || 0);
             wtJf.push(wt[i].jellyfin || 0);
             wtEmby.push(wt[i].emby || 0);
+            wtTofa.push(wt[i].tofa || 0);
+            wtSilo.push(wt[i].silo || 0);
         }
         var wtAll = [
             { type: 'plex',     color: '#e5a00d', label: 'Plex',     data: wtPlex, bg: 'rgba(229,160,13,.1)'  },
             { type: 'jellyfin', color: '#00a4dc', label: 'Jellyfin', data: wtJf,   bg: 'rgba(0,164,220,.08)' },
             { type: 'emby',     color: '#52b54b', label: 'Emby',     data: wtEmby, bg: 'rgba(82,181,75,.08)' },
+            { type: 'tofa',     color: '#b183ef', label: 'Tofa',     data: wtTofa, bg: 'rgba(177,131,239,.08)' },
+            { type: 'silo',     color: '#f0716a', label: 'Silo',     data: wtSilo, bg: 'rgba(240,113,106,.08)' },
         ];
         var wtLegend = [], wtDatasets = [];
         for (var wi = 0; wi < wtAll.length; wi++) {

@@ -1,7 +1,7 @@
 # Stream Viewer, a short guide
 
-Stream Viewer shows who is watching what on your Plex, Jellyfin and Emby
-servers, and can keep a history of it. This walks through the parts that are
+Stream Viewer shows who is watching what on your Plex, Jellyfin, Emby, Tofa and
+Silo servers, and can keep a history of it. This walks through the parts that are
 not obvious the first time.
 
 ## Finding it
@@ -28,7 +28,8 @@ badge setting removes it.
 ## Adding a server
 
 Until there is a server, the tile only says "No media servers configured". The
-settings page has four tabs: **Settings**, **Plex**, **Jellyfin** and **Emby**.
+settings page has six tabs. They are **Settings**, **Plex**, **Jellyfin**, **Emby**,
+**Tofa** and **Silo**.
 
 On the Plex tab, press **Connect with Plex**. A new browser tab opens at
 plex.tv, you sign in there and allow Stream Viewer, and the servers of that
@@ -45,6 +46,18 @@ On the Jellyfin and Emby tabs, give the server a name, its address, for
 example `http://192.168.1.10:8096`, and an API key. The key is made on the
 server itself, in its dashboard under API Keys. **Test Connection** tries the
 address and the key before you add them.
+
+On the Tofa tab, enter a display name and a direct server URL such as
+http://192.168.1.10:33333. Create an API key in Tofa under **Admin > Settings > API**.
+Choose **Read only** for monitoring or **Read only, can stop streams** to enable
+the Stop button. Paste the key, run **Test Connection**, then select **Add Server**.
+[Tofa API key documentation](https://docs.tofa.tv/use-the-api.html#shortcut-for-server-admins-api-keys)
+
+On the Silo tab, enter a display name and a server URL such as
+http://192.168.1.10:8090. Create an API key in Silo on an admin account and give
+it the **admin:monitor:read** scope. Add **admin:sessions:control** as well to
+enable the Stop button. Paste the key, run **Test Connection**, then select **Add Server**.
+[Silo API key documentation](https://github.com/Silo-Server/silo-server/blob/main/docs/api-keys-api.md)
 
 Nothing is saved until you press **Apply**. That goes for a server you added,
 removed, renamed or switched off with the tick next to its name. Up to ten
@@ -103,9 +116,9 @@ container, subtitles. When the server converts the video, the codec box shows
 both sides, as in `HEVC → H264`, and the HW box names the hardware doing it,
 or says SW when it is done in software. For Jellyfin the name is the hardware
 the server is set to use. For Emby the box says YES when the server does not
-name the hardware. Jellyfin and Emby also give the reason for a transcode and
-how much of the file is converted so far (Buffer). Plex gives a speed on the
-play type badge instead. 2.4x means it converts 2.4 times faster than it
+name the hardware. Jellyfin, Emby, Tofa and Silo show transcode reasons. Jellyfin and
+Emby also show how much of the file is converted so far (Buffer). Plex and Tofa
+show speed on the play type badge. 2.4x means the server converts 2.4 times faster than it
 plays, and a figure that stays under 1.0x means the server cannot keep up.
 
 **BW** is the bandwidth of that one stream, with a small chart. The chart
@@ -147,8 +160,10 @@ playback simply stops.
 
 ![The stop button and its question](mockups/06-stopping-a-stream.svg)
 
-Plex offers this to servers with a Plex Pass only. If a server refuses, a
-message says what it answered.
+Plex requires Plex Pass. Tofa requires a key with permission to stop streams and
+can pass the stop message to the client. Silo requires a key with the
+admin:sessions:control scope. If a server refuses, a message says
+what it answered.
 
 ## Watch history
 
@@ -300,7 +315,7 @@ that around: with it on, removal deletes both.
 
 **A server shows nothing and the warning triangle is on.** Hover the triangle
 for the reason. "Invalid API key" means the server no longer accepts the key.
-For Jellyfin and Emby, make a new one and type it into the Token / API Key box
+For Jellyfin, Emby, Tofa and Silo, make a new one and type it into the Token / API Key box
 of that server. For Plex, remove the server, sign in again and add it back.
 Anything about connecting usually means the address changed or, for a
 container on its own Docker network, that Host access to custom networks is
