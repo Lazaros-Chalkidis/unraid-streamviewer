@@ -208,7 +208,7 @@ final class StreamViewerEndpoint
 
     private function mediaAuthHeaders(string $type, string $token): array
     {
-        if ($type === 'tofa') {
+        if ($type === 'tofa' || $type === 'silo') {
             return ['Authorization' => 'Bearer ' . $token, 'Accept' => 'application/json'];
         }
         if ($type === 'emby') {
@@ -1730,7 +1730,7 @@ final class StreamViewerEndpoint
             }
             [$url, $hdrs] = $this->sessionEndpoint($srv);
             $isTofa = $srv['type'] === 'tofa';
-            $ch = $this->getCurlHandle($url, $hdrs, $this->verifySsl, !$isTofa);
+            $ch = $this->getCurlHandle($url, $hdrs, $this->verifySsl, !$isTofa && $srv['type'] !== 'silo');
             curl_multi_add_handle($mh, $ch);
             $handles[$i] = $ch;
             if ($isTofa) {
@@ -1786,6 +1786,10 @@ final class StreamViewerEndpoint
                 $results[$i] = ['ok' => false, 'sessions' => [], 'error' => 'API key cannot read Tofa playback activity'];
                 continue;
             }
+            if ($srv['type'] === 'silo' && $err === null && in_array($code, [403, 503], true)) {
+                $results[$i] = ['ok' => false, 'sessions' => [], 'error' => $this->siloHttpError($code, 'sessions')];
+                continue;
+            }
 
             $results[$i] = ['ok' => false, 'sessions' => [], 'error' => $err ?? "HTTP {$code}"];
             if ($err !== null && $took >= self::SLOW_AFTER_SEC) {
@@ -1827,6 +1831,10 @@ final class StreamViewerEndpoint
                 $srv['url'] . self::TOFA_API . self::TOFA_NOW_PLAYING,
                 $this->mediaAuthHeaders('tofa', $srv['token']),
             ],
+            'silo' => [
+                $srv['url'] . self::SILO_API . '/admin/sessions?limit=200',
+                $this->mediaAuthHeaders('silo', $srv['token']),
+            ],
             default => [
                 $srv['url'] . '/Sessions?ActiveWithinSeconds=960',
                 $this->mediaAuthHeaders($srv['type'], $srv['token']),
@@ -1842,6 +1850,7 @@ final class StreamViewerEndpoint
                 'jellyfin' => $this->parseJellyfinBody($srv, $body),
                 'emby'     => $this->parseEmbyBody($srv, $body),
                 'tofa'     => $this->parseTofaBody($srv, $body, $details),
+                'silo'     => $this->parseSiloBody($srv, $body),
                 default    => ['ok' => false, 'sessions' => [], 'error' => 'Unknown type'],
             };
         } catch (\Throwable $e) {
@@ -1855,6 +1864,7 @@ final class StreamViewerEndpoint
             'plex'             => $this->fetchPlexSessions($srv),
             'jellyfin', 'emby' => $this->fetchJellyfinSessions($srv),
             'tofa'             => $this->fetchTofaSessions($srv),
+            'silo'             => $this->fetchSiloSessions($srv),
             default            => ['ok' => false, 'sessions' => [], 'error' => 'Unknown server type'],
         };
     }
@@ -2461,6 +2471,40 @@ final class StreamViewerEndpoint
         return $resolution === '4k' ? '4K' : ($resolution === '' ? '' : $resolution . 'p');
     }
 
+    private function fetchSiloSessions(array $srv): array
+    {
+        [$url, $headers] = $this->sessionEndpoint($srv);
+        [$body, $code, $error] = $this->httpGet($url, $headers, followRedirects: false);
+        if ($code !== 200 || $body === null) {
+            return ['ok' => false, 'sessions' => [], 'error' => $error ?? $this->siloHttpError($code, 'sessions')];
+        }
+        return $this->parseSessions($srv, $body);
+    }
+
+    private function siloHttpError(int $code, string $op): string
+    {
+        $messages = [
+            'sessions' => [
+                401 => 'Invalid API key',
+                403 => 'API key cannot read Silo playback sessions',
+                503 => 'Silo playback sessions unavailable',
+            ],
+            'test' => [
+                401 => 'Authentication failed - check your Silo API key',
+                403 => 'API key needs the admin:monitor:read scope, on an admin account',
+                404 => 'Silo API not found - check the server URL',
+                503 => 'Silo playback sessions unavailable',
+            ],
+            'stop' => [
+                403 => 'Use a Silo API key with the admin:sessions:control scope to stop streams',
+                404 => 'The Silo stream has already ended',
+                409 => 'Silo could not stop the stream yet; try again',
+                503 => 'Silo could not stop the stream yet; try again',
+            ],
+        ];
+        return $messages[$op][$code] ?? "HTTP {$code}";
+    }
+
     private function parseSiloBody(array $srv, string $body): array
     {
         $data = json_decode($body, true);
@@ -2815,6 +2859,17 @@ final class StreamViewerEndpoint
                 404 => 'Tofa playback endpoint unavailable - check the server URL and version',
                 default => "HTTP {$httpCode}",
             };
+            $this->json($error === null
+                ? ['ok' => true, 'server' => $name, 'type' => $type, 'http' => $httpCode]
+                : ['ok' => false, 'server' => $name, 'error' => $error]);
+        }
+
+        if ($type === 'silo') {
+            $headers = $this->mediaAuthHeaders('silo', $token);
+            [$body, $httpCode, $err] = $this->httpGet($url . self::SILO_API . '/admin/sessions?limit=1', $headers, followRedirects: false);
+            $error = $err ?? ($httpCode === 200
+                ? (is_array(json_decode((string)$body, true)['items'] ?? null) ? null : 'Invalid Silo sessions response')
+                : $this->siloHttpError($httpCode, 'test'));
             $this->json($error === null
                 ? ['ok' => true, 'server' => $name, 'type' => $type, 'http' => $httpCode]
                 : ['ok' => false, 'server' => $name, 'error' => $error]);
