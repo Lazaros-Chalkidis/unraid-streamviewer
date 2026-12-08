@@ -22,7 +22,6 @@ final class StreamViewerEndpoint
     private const TOFA_UUID            = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
     private const SILO_API             = '/api/v2';
     private const SILO_SESSION_ID      = '[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}';
-    // Signed poster paths relative to the server base; no segment may start with a dot.
     private const SILO_POSTER_PATH     = '#^api/v2/(?:artwork|item-posters)(?:/[A-Za-z0-9_~%-][A-Za-z0-9._~%-]*)+(?:\?[^\s\#]*)?$#D';
 
     private const PLEX_CLIENT_ID       = 'stream-viewer-unraid';
@@ -2530,7 +2529,6 @@ final class StreamViewerEndpoint
             if (!is_array($entry)) continue;
             $id = $this->str($entry['session_id'] ?? '');
             if ($id === '') continue;
-            // Silo omits empty fields or sends "", so the first non-empty key wins.
             $text = function (string ...$keys) use ($entry): string {
                 foreach ($keys as $key) {
                     $value = $this->str($entry[$key] ?? '');
@@ -2581,10 +2579,10 @@ final class StreamViewerEndpoint
                 'play_type'      => $playType,
                 'duration_ms'    => (int)round($this->float($entry['file_duration'] ?? 0) * 1000),
                 'progress_ms'    => (int)round($this->float($entry['position_seconds'] ?? 0) * 1000),
-                'quality'        => $this->tofaQuality($source ?: $resolution),
+                'quality'        => $source ?: $resolution,
                 'stream_resolution' => $resolution,
                 'resolution_label'  => ($source !== '' && $target !== '' && $source !== $target)
-                    ? $this->tofaQuality($source) . ' → ' . $this->tofaQuality($target) : '',
+                    ? $this->tofaQuality($source) . '→' . $this->tofaQuality($target) : '',
                 'bitrate'        => $bitrate,
                 'bandwidth_kbps' => $state === 'paused' ? 0 : $bitrate,
                 'video_codec'    => $text('source_video_codec'),
@@ -2592,14 +2590,14 @@ final class StreamViewerEndpoint
                     ? $text('target_audio_codec', 'source_audio_codec') : $text('source_audio_codec'),
                 'audio_channels' => $this->int($entry['target_audio_channels'] ?? $entry['source_audio_channels'] ?? 0),
                 'subtitle_language'     => $this->str($subtitle['language'] ?? ''),
-                'subtitle_codec'        => $this->str($subtitle['codec'] ?? ''),
+                'subtitle_codec'        => $this->subCodecLabel($this->str($subtitle['codec'] ?? '')),
                 'transcode_video_codec' => $transcoding ? $text('target_video_codec') : '',
-                'hw_accel'              => $transcoding ? match (strtolower($text('transcode_hw_accel'))) {
-                    '', 'none', 'software' => 'SW',
-                    'auto' => 'YES',
-                    default => $text('transcode_hw_accel'),
-                } : '',
-                'transcode_reasons'     => implode(', ', array_filter((array)($entry['adaptation_reasons'] ?? []), 'is_string')),
+                'hw_accel'              => $transcoding && !in_array(strtolower($text('transcode_hw_accel')), ['software', 'auto'], true)
+                    ? $this->hwName($text('transcode_hw_accel')) : '',
+                'transcode_reasons'     => implode(', ', array_map(
+                    static fn(string $r): string => ucwords(str_replace('_', ' ', strtolower($r))),
+                    array_filter((array)($entry['adaptation_reasons'] ?? []), static fn($r) => is_string($r) && $r !== '')
+                )),
                 'thumb_url'      => (str_starts_with($poster, '/') && !str_starts_with($poster, '//'))
                     ? $srv['url'] . $poster : '',
             ]);
@@ -2613,9 +2611,6 @@ final class StreamViewerEndpoint
         return $this->tofaResolution($value);
     }
 
-    // Silo names a transcode by its exact output height, which for a wide film sits
-    // below its class (a 3840x1600 file at the 720p class is 534p). Scale it back by
-    // the source's own height-to-class ratio and snap to the nearest class.
     private function siloTargetResolution(string $target, string $sourceClass, int $sourceHeight): string
     {
         $classHeight = $sourceClass === '4k' ? 2160 : (int)$sourceClass;
@@ -2744,7 +2739,6 @@ final class StreamViewerEndpoint
                 if (strncmp($rest, 'photo/:/transcode?', 18) !== 0) continue;
                 $authHead[] = 'X-Plex-Token: ' . $srv['token'];
             } elseif ($srv['type'] === 'silo') {
-                // Silo poster links are signed; never send the API key to them.
                 if (!preg_match(self::SILO_POSTER_PATH, $rest)) continue;
                 $siloPoster = true;
             } else {
