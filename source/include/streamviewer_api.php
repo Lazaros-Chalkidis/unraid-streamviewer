@@ -34,6 +34,7 @@ final class StreamViewerEndpoint
 
     private const HTTP_TIMEOUT         = 7;
     private const HTTP_CONNECT_TIMEOUT = 4;
+    private const TOFA_DETAIL_TIMEOUT  = 2;
     private const THUMB_MAX_BYTES      = 5 * 1024 * 1024;
 
     private const REDISCOVER_AFTER     = 3;
@@ -1732,7 +1733,7 @@ final class StreamViewerEndpoint
             curl_multi_add_handle($mh, $ch);
             $handles[$i] = $ch;
             if ($isTofa) {
-                $details = $this->getCurlHandle($srv['url'] . self::TOFA_API . self::TOFA_SESSIONS, $hdrs, $this->verifySsl, false);
+                $details = $this->getCurlHandle($srv['url'] . self::TOFA_API . self::TOFA_SESSIONS, $hdrs, $this->verifySsl, false, self::TOFA_DETAIL_TIMEOUT);
                 curl_multi_add_handle($mh, $details);
                 $tofaDetails[$i] = $details;
             }
@@ -2049,6 +2050,11 @@ final class StreamViewerEndpoint
         return 'SDR';
     }
 
+    private function subCodecLabel(string $codec): string
+    {
+        return match(strtolower($codec)) { 'subrip' => 'srt', 'pgssub' => 'pgs', 'dvdsub' => 'vobsub', default => $codec };
+    }
+
     private function jfVideoRange(array $stream): string
     {
         foreach (['VideoRangeType', 'ExtendedVideoType', 'VideoRange'] as $key) {
@@ -2141,7 +2147,7 @@ final class StreamViewerEndpoint
                 if ($sType === 'Subtitle' && $subLang === '') {
                     $subLang  = $this->str($s['Language']  ?? $s['DisplayTitle'] ?? '');
                     $subCodec = $this->str($s['Codec']     ?? '');
-                    $subCodec = match(strtolower($subCodec)) { 'subrip' => 'srt', 'pgssub' => 'pgs', 'dvdsub' => 'vobsub', default => $subCodec };
+                    $subCodec = $this->subCodecLabel($subCodec);
                 }
             }
 
@@ -2293,7 +2299,7 @@ final class StreamViewerEndpoint
             };
             return ['ok' => false, 'sessions' => [], 'error' => $error];
         }
-        [$details, $detailCode] = $this->httpGet($srv['url'] . self::TOFA_API . self::TOFA_SESSIONS, $headers, followRedirects: false);
+        [$details, $detailCode] = $this->httpGet($srv['url'] . self::TOFA_API . self::TOFA_SESSIONS, $headers, followRedirects: false, timeout: self::TOFA_DETAIL_TIMEOUT);
         return $this->parseSessions($srv, $body, $detailCode === 200 ? (string)$details : '');
     }
 
@@ -2351,20 +2357,21 @@ final class StreamViewerEndpoint
                 'play_type'      => $playType,
                 'duration_ms'    => $duration,
                 'progress_ms'    => $position,
-                'quality'        => $this->tofaQuality($source ?: $resolution),
+                'quality'        => $source ?: $resolution,
                 'stream_resolution' => $resolution,
                 'resolution_label'  => ($source !== '' && $resolution !== '' && $source !== $resolution)
-                    ? $this->tofaQuality($source) . ' → ' . $this->tofaQuality($resolution) : '',
+                    ? $this->tofaQuality($source) . '→' . $this->tofaQuality($resolution) : '',
                 'bitrate'        => $bitrate,
                 'bandwidth_kbps' => $state === 'paused' ? 0 : $bitrate,
                 'video_codec'    => $this->str($entry['video_codec'] ?? ''),
                 'audio_codec'    => $this->str($entry['output_audio_codec'] ?? $entry['audio_codec'] ?? ''),
-                'video_range'    => $this->str($entry['source_hdr'] ?? ''),
+                'video_range'    => $this->tofaVideoRange($this->str($entry['source_hdr'] ?? '')),
                 'subtitle_language'     => $this->str($entry['selected_subtitle']['language'] ?? ''),
-                'subtitle_codec'        => $this->str($entry['selected_subtitle']['codec'] ?? ''),
+                'subtitle_codec'        => $this->subCodecLabel($this->str($entry['selected_subtitle']['codec'] ?? '')),
                 'transcode_video_codec' => $playType === 'transcode' ? $this->str($entry['output_video_codec'] ?? '') : '',
                 'transcode_speed'       => $this->float($entry['transcode_speed'] ?? 0),
-                'hw_accel'              => is_array($encode) ? (!empty($encode['hardware']) ? $this->str($encode['backend'] ?? null, 'YES') : 'SW') : '',
+                'hw_accel'              => $playType === 'transcode' && is_array($encode) && !empty($encode['hardware'])
+                    ? $this->hwName($encode['backend'] ?? '') : '',
                 'transcode_reasons'     => implode(', ', array_filter((array)$reasons, 'is_string')),
                 'thumb_url'      => preg_match('#^' . self::TOFA_UUID . '$#iD', $mediaId)
                     ? $srv['url'] . self::TOFA_API . '/artwork/' . $mediaId . '/poster' : '',
@@ -2399,7 +2406,7 @@ final class StreamViewerEndpoint
                 'platform'       => $this->str($entry['platform'] ?? ''),
                 'state'          => $state,
                 'play_type'      => ($viewer['delivery'] ?? '') === 'transcode' ? 'transcode' : 'direct_stream',
-                'quality'        => $this->tofaQuality($resolution),
+                'quality'        => $resolution,
                 'stream_resolution' => $resolution,
                 'bitrate'        => $bitrate,
                 'bandwidth_kbps' => $state === 'paused' ? 0 : $bitrate,
@@ -2427,11 +2434,10 @@ final class StreamViewerEndpoint
         $url = $srv['url'] . self::TOFA_API . '/media/batch';
         [$body, $code] = $this->httpSendJson($url, json_encode(['ids' => $missing]), $headers, timeout: 2);
         $data = $code === 200 && is_string($body) ? json_decode($body, true) : null;
-        if (!is_array($data)) return $known;
 
         $media = array_intersect_key($known, array_flip($ids));
         foreach ($missing as $id) $media[$id] = [];
-        foreach ($data as $item) {
+        foreach (is_array($data) ? $data : [] as $item) {
             $id = $this->str($item['id'] ?? '');
             if (!in_array($id, $missing, true)) continue;
             $media[$id] = [
@@ -2452,6 +2458,11 @@ final class StreamViewerEndpoint
         if (preg_match('/^(?:4k|uhd)$/i', $value)) return '4k';
         if (preg_match('/^(?:\d+\s*[x×]\s*)?(\d{3,4})[pi]?$/iu', $value, $m)) return $this->heightToLabel((int)$m[1]);
         return '';
+    }
+
+    private function tofaVideoRange(string $value): string
+    {
+        return $value === '' ? '' : $this->jfVideoRange(['VideoRange' => str_replace(['_', '-'], '', $value)]);
     }
 
     private function tofaQuality(string $resolution): string
@@ -5112,7 +5123,7 @@ final class StreamViewerEndpoint
         return self::writeCfgFile($new);
     }
 
-    private function httpGet(string $url, array $headers = [], bool $forceVerify = false, bool $followRedirects = true): array
+    private function httpGet(string $url, array $headers = [], bool $forceVerify = false, bool $followRedirects = true, int $timeout = self::HTTP_TIMEOUT): array
     {
         if (!filter_var($url, FILTER_VALIDATE_URL)
             || !in_array(parse_url($url, PHP_URL_SCHEME), ['http', 'https'], true)) {
@@ -5120,7 +5131,7 @@ final class StreamViewerEndpoint
         }
         if (!function_exists('curl_init')) return [null, 0, 'cURL not available'];
 
-        $ch = $this->getCurlHandle($url, $headers, $forceVerify || $this->verifySsl, $followRedirects);
+        $ch = $this->getCurlHandle($url, $headers, $forceVerify || $this->verifySsl, $followRedirects, $timeout);
         $body = curl_exec($ch);
         $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $err  = curl_error($ch) ?: null;
@@ -5128,13 +5139,13 @@ final class StreamViewerEndpoint
         return [$body === false ? null : $body, $code, $err];
     }
 
-    private function getCurlHandle(string $url, array $headers, bool $verify, bool $followRedirects): \CurlHandle
+    private function getCurlHandle(string $url, array $headers, bool $verify, bool $followRedirects, int $timeout = self::HTTP_TIMEOUT): \CurlHandle
     {
         $ch = curl_init($url);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT        => self::HTTP_TIMEOUT,
-            CURLOPT_CONNECTTIMEOUT => self::HTTP_CONNECT_TIMEOUT,
+            CURLOPT_TIMEOUT        => $timeout,
+            CURLOPT_CONNECTTIMEOUT => min($timeout, self::HTTP_CONNECT_TIMEOUT),
             CURLOPT_FOLLOWLOCATION => $followRedirects,
             CURLOPT_MAXREDIRS      => 3,
             CURLOPT_SSL_VERIFYPEER => $verify,

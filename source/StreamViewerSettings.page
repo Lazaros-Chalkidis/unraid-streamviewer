@@ -880,47 +880,47 @@ $lightClass   = $sv_light ? ' sv-light' : '';
         'tofa' => ['name' => 'Tofa', 'icon' => '◆', 'color' => '#b183ef', 'port' => 33333,
                    'hint' => 'In Tofa, go to Admin → Settings → API. Choose Read only for monitoring or Read only, can stop streams to enable stopping playback.'],
     ] as $type => $formMeta): $serverLabel = $formMeta['name']; ?>
-    <div id="sv<?= $serverLabel ?>Panel" style="<?= $active_tab !== $type ? 'display:none;' : '' ?>">
+    <div id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>Panel" style="<?= $active_tab !== $type ? 'display:none;' : '' ?>">
 
       <div class="sv-card">
         <div class="sv-card-hd">
-          <span style="color:<?= $formMeta['color'] ?>;"><?= $formMeta['icon'] ?></span>&nbsp;Add <?= $serverLabel ?> Server
+          <span style="color:<?= htmlspecialchars((string)$formMeta['color'], ENT_QUOTES) ?>;"><?= htmlspecialchars((string)$formMeta['icon'], ENT_QUOTES) ?></span>&nbsp;Add <?= htmlspecialchars($serverLabel, ENT_QUOTES) ?> Server
           <span class="sv-pill">Manual</span>
         </div>
         <div class="sv-card-bd">
           <div class="sv-jf-add-fields">
             <div class="sv-server-field">
-              <label class="sv-field-label" for="sv<?= $serverLabel ?>Name">Display Name</label>
-              <input type="text" id="sv<?= $serverLabel ?>Name" class="form-control" placeholder="e.g. Home <?= $serverLabel ?>" maxlength="64">
+              <label class="sv-field-label" for="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>Name">Display Name</label>
+              <input type="text" id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>Name" class="form-control" placeholder="e.g. Home <?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>" maxlength="64">
             </div>
             <div class="sv-server-field sv-server-field--wide">
-              <label class="sv-field-label" for="sv<?= $serverLabel ?>Url"><?= $type === 'tofa' ? 'Direct Server URL' : 'Server URL' ?></label>
-              <input type="text" id="sv<?= $serverLabel ?>Url" class="form-control" placeholder="http://192.168.1.x:<?= $formMeta['port'] ?>">
+              <label class="sv-field-label" for="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>Url"><?= $type === 'tofa' ? 'Direct Server URL' : 'Server URL' ?></label>
+              <input type="text" id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>Url" class="form-control" placeholder="http://192.168.1.x:<?= htmlspecialchars((string)$formMeta['port'], ENT_QUOTES) ?>">
             </div>
             <div class="sv-server-field sv-server-field--wide">
-              <label class="sv-field-label" for="sv<?= $serverLabel ?>Token">API Key</label>
-              <input type="text" id="sv<?= $serverLabel ?>Token" class="form-control sv-masked-input"
+              <label class="sv-field-label" for="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>Token">API Key</label>
+              <input type="text" id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>Token" class="form-control sv-masked-input"
                 placeholder="<?= $type === 'tofa' ? 'Paste your Tofa API key' : 'Dashboard → API Keys → New key' ?>" autocomplete="off">
-              <div class="sv-hint"><?= $formMeta['hint'] ?></div>
+              <div class="sv-hint"><?= htmlspecialchars((string)$formMeta['hint'], ENT_QUOTES) ?></div>
             </div>
           </div>
           <div style="margin-top:.75rem;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
-            <button type="button" id="sv<?= $serverLabel ?>TestBtn" class="sv-test-btn">
+            <button type="button" id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>TestBtn" class="sv-test-btn">
               <i class="fa fa-plug"></i> Test Connection
             </button>
-            <button type="button" id="sv<?= $serverLabel ?>AddBtn" class="sv-add-btn">
+            <button type="button" id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>AddBtn" class="sv-add-btn">
               <i class="fa fa-plus"></i> Add Server
             </button>
-            <span id="sv<?= $serverLabel ?>TestResult" class="sv-inline-result" style="display:none;" role="status"></span>
+            <span id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>TestResult" class="sv-inline-result" style="display:none;" role="status"></span>
           </div>
 
-          <div class="sv-accordion<?= $collapsed($type) ?>" id="sv<?= $serverLabel ?>ServersAccordion" style="margin-top:1rem;">
-            <div class="sv-accordion-hd" id="sv<?= $serverLabel ?>ServersAccordionHd">
-              <span>Configured <?= $serverLabel ?> Servers</span>
-              <span class="sv-pill sv-pill--count" id="sv<?= $serverLabel ?>CountPill">0</span>
+          <div class="sv-accordion<?= htmlspecialchars($collapsed($type), ENT_QUOTES) ?>" id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>ServersAccordion" style="margin-top:1rem;">
+            <div class="sv-accordion-hd" id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>ServersAccordionHd">
+              <span>Configured <?= htmlspecialchars($serverLabel, ENT_QUOTES) ?> Servers</span>
+              <span class="sv-pill sv-pill--count" id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>CountPill">0</span>
             </div>
-            <div class="sv-accordion-bd" id="sv<?= $serverLabel ?>ServersAccordionBd">
-              <div id="sv<?= $serverLabel ?>ServerList"></div>
+            <div class="sv-accordion-bd" id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>ServersAccordionBd">
+              <div id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>ServerList"></div>
             </div>
           </div>
         </div>
