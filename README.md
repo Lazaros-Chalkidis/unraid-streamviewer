@@ -80,7 +80,7 @@ https://raw.githubusercontent.com/Lazaros-Chalkidis/unraid-streamviewer/main/str
 
 ## Configuration
 
-After installation, go to Settings > Stream Viewer Settings, in the User Utilities group. The five tabs are Settings, Plex, Jellyfin, Emby and Tofa. Press Apply to save changes.
+After installation, go to Settings > Stream Viewer Settings, in the User Utilities group. The five tabs are Settings, Plex, Jellyfin, Emby and Tofa. Nothing is saved until you press Apply. Reset to Defaults puts the switches of the Settings tab back and leaves your servers alone.
 
 **Servers**
 
