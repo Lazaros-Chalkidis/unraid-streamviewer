@@ -55,8 +55,9 @@ the Stop button. Paste the key, run **Test Connection**, then select **Add Serve
 
 On the Silo tab, enter a display name and a server URL such as
 http://192.168.1.10:8090. Create an API key in Silo on an admin account and give
-it the **admin:monitor:read** scope. Add **admin:sessions:control** as well to
-enable the Stop button. Paste the key, run **Test Connection**, then select **Add Server**.
+it the **admin:monitor:read** and **catalog:read** scopes. catalog:read lets the
+Synopsis show each title's description; without it the tile shows no synopsis.
+Add **admin:sessions:control** as well to enable the Stop button. Paste the key, run **Test Connection**, then select **Add Server**.
 [Silo API key documentation](https://github.com/Silo-Server/silo-server/blob/main/docs/api-keys-api.md)
 
 Nothing is saved until you press **Apply**. That goes for a server you added,

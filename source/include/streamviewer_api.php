@@ -22,6 +22,7 @@ final class StreamViewerEndpoint
     private const TOFA_UUID            = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
     private const SILO_API             = '/api/v2';
     private const SILO_SESSION_ID      = '[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}';
+    private const SILO_CONTENT_ID      = '[A-Za-z0-9_][A-Za-z0-9._:-]{0,255}';
     private const SILO_POSTER_PATH     = '#^api/v2/(?:artwork|item-posters)(?:/[A-Za-z0-9_~%-][A-Za-z0-9._~%-]*)+(?:\?[^\s\#]*)?$#D';
 
     private const PLEX_CLIENT_ID       = 'stream-viewer-unraid';
@@ -38,6 +39,7 @@ final class StreamViewerEndpoint
     private const HTTP_TIMEOUT         = 7;
     private const HTTP_CONNECT_TIMEOUT = 4;
     private const TOFA_DETAIL_TIMEOUT  = 2;
+    private const SILO_DETAIL_TIMEOUT  = 2;
     private const THUMB_MAX_BYTES      = 5 * 1024 * 1024;
 
     private const REDISCOVER_AFTER     = 3;
@@ -2524,6 +2526,7 @@ final class StreamViewerEndpoint
             return ['ok' => false, 'sessions' => [], 'error' => 'Invalid Silo sessions response'];
         }
 
+        $mediaById = $this->siloMediaInfo($srv, array_column(array_filter($data['items'], 'is_array'), 'media_item_id'));
         $sessions = [];
         foreach ($data['items'] as $entry) {
             if (!is_array($entry)) continue;
@@ -2600,10 +2603,60 @@ final class StreamViewerEndpoint
                 )),
                 'thumb_url'      => (str_starts_with($poster, '/') && !str_starts_with($poster, '//'))
                     ? $srv['url'] . $poster : '',
+                'summary'        => $mediaById[$text('media_item_id')]['overview'] ?? '',
             ]);
         }
 
         return ['ok' => true, 'sessions' => array_values($sessions)];
+    }
+
+    private function siloMediaInfo(array $srv, array $ids): array
+    {
+        $ids = array_unique(array_filter($ids, static fn($id) => is_string($id) && preg_match('#^' . self::SILO_CONTENT_ID . '$#D', $id)));
+        if (!$ids || !function_exists('curl_multi_init')) return [];
+        $cachePath = self::CACHE_DIR . '/silo_media_' . (int)($srv['id'] ?? 0) . '.json';
+        $serverKey = hash('sha256', $srv['url'] . "\0" . $srv['token']);
+        $cache = json_decode((string)$this->cacheGet($cachePath, self::LIBRARY_CACHE_TTL * 1000), true);
+        $fresh = ($cache['server'] ?? '') === $serverKey;
+        $known = $fresh ? ($cache['media'] ?? []) : [];
+        $missing = array_slice(array_values(array_diff($ids, array_keys($known))), 0, 20);
+        if (!$missing) return $known;
+
+        $headers = $this->mediaAuthHeaders('silo', $srv['token']);
+        $profile = $fresh ? ($cache['profile'] ?? null) : null;
+        if ($profile === null) {
+            [$body, $code] = $this->httpGet($srv['url'] . self::SILO_API . '/profiles', $headers, followRedirects: false, timeout: self::SILO_DETAIL_TIMEOUT);
+            $profiles = $code === 200 && is_string($body) ? (json_decode($body, true)['items'] ?? []) : [];
+            $profiles = array_values(array_filter(is_array($profiles) ? $profiles : [], 'is_array'));
+            $primary = array_values(array_filter($profiles, static fn($p) => !empty($p['is_primary'])));
+            $profile = $this->str(($primary[0] ?? $profiles[0] ?? [])['id'] ?? '');
+        }
+
+        $media = array_intersect_key($known, array_flip($ids));
+        foreach ($missing as $id) $media[$id] = [];
+        if ($profile !== '') {
+            $headers['X-Profile-Id'] = $profile;
+            $mh = curl_multi_init();
+            $handles = [];
+            foreach ($missing as $id) {
+                $ch = $this->getCurlHandle($srv['url'] . self::SILO_API . '/catalog/items/' . $id, $headers, $this->verifySsl, false, self::SILO_DETAIL_TIMEOUT);
+                curl_multi_add_handle($mh, $ch);
+                $handles[$id] = $ch;
+            }
+            do {
+                $status = curl_multi_exec($mh, $active);
+                if ($active) curl_multi_select($mh, 0.1);
+            } while ($active && $status === CURLM_OK);
+            foreach ($handles as $id => $ch) {
+                $item = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE) === 200 ? json_decode((string)curl_multi_getcontent($ch), true) : null;
+                if (is_array($item)) $media[$id] = ['overview' => $this->str($item['overview'] ?? '')];
+                curl_multi_remove_handle($mh, $ch);
+                curl_close($ch);
+            }
+            curl_multi_close($mh);
+        }
+        $this->cachePut($cachePath, (string)json_encode(['server' => $serverKey, 'profile' => $profile, 'media' => $media]));
+        return $media;
     }
 
     private function siloResolution(string $value): string

@@ -883,7 +883,7 @@ $lightClass   = $sv_light ? ' sv-light' : '';
         'tofa' => ['name' => 'Tofa', 'icon' => '◆', 'color' => '#b183ef', 'port' => 33333,
                    'hint' => 'In Tofa, go to Admin → Settings → API. Choose Read only for monitoring or Read only, can stop streams to enable stopping playback.'],
         'silo' => ['name' => 'Silo', 'icon' => '●', 'color' => '#f0716a', 'port' => 8090,
-                   'hint' => 'In Silo, create an API key on an admin account with the admin:monitor:read scope. Add admin:sessions:control to enable stopping playback.'],
+                   'hint' => 'In Silo, create an API key on an admin account with the admin:monitor:read and catalog:read scopes. catalog:read fills the Synopsis. Add admin:sessions:control to enable stopping playback.'],
     ] as $type => $formMeta): $serverLabel = $formMeta['name']; ?>
     <div id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>Panel" style="<?= $active_tab !== $type ? 'display:none;' : '' ?>">
 
