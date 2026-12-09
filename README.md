@@ -91,7 +91,7 @@ After installation, go to Settings > Stream Viewer Settings, in the User Utiliti
 | Jellyfin | Display Name, Server URL and an API Key made in the server dashboard under API Keys. Test Connection tries them, Add Server adds the server |
 | Emby | Same as Jellyfin |
 | Tofa | Display Name, direct server URL (default port 33333) and an API key from Admin > Settings > API. Choose **Read only** to monitor streams or **Read only, can stop streams** to use the Stop button. Run Test Connection, then Add Server and Apply. |
-| Silo | Display Name, server URL (default port 8090) and an API key made on an admin account with the **admin:monitor:read** scope. Add **admin:sessions:control** to use the Stop button. Run Test Connection, then Add Server and Apply. |
+| Silo | Display Name, server URL (default port 8090) and an API key made on an admin account with the **admin:monitor:read** and **catalog:read** scopes (catalog:read fills the Synopsis). Add **admin:sessions:control** to use the Stop button. Run Test Connection, then Add Server and Apply. |
 
 Up to 10 servers in total. A configured server can be renamed, switched off or removed.
 
