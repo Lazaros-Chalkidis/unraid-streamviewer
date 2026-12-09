@@ -2614,7 +2614,8 @@ final class StreamViewerEndpoint
     private function siloTargetResolution(string $target, string $sourceClass, int $sourceHeight): string
     {
         $classHeight = $sourceClass === '4k' ? 2160 : (int)$sourceClass;
-        if (!preg_match('/(\d{3,4})[pi]?$/i', $target, $m) || $sourceHeight <= 0 || $sourceHeight >= $classHeight) {
+        if (!preg_match('/(\d{3,4})[pi]?$/i', $target, $m) || $sourceHeight <= 0 || $sourceHeight >= $classHeight
+            || in_array((int)$m[1], [480, 576, 720, 1080, 1440, 2160], true)) {
             return $this->siloResolution($target);
         }
         $height = (int)$m[1] * $classHeight / $sourceHeight;
