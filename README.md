@@ -1,6 +1,6 @@
 # Stream Viewer for Unraid
 
-A real time media stream monitor and statistics tracker for Unraid. View active streams from your Plex, Jellyfin, Emby, Tofa and Silo servers directly from the dashboard, and track watch history, library content and user activity through a dedicated statistics page.
+A real time media stream monitor and statistics tracker for Unraid. View active streams from your Plex, Jellyfin, Emby, Tofa and Silo servers directly from the dashboard, and track watch history, library content and user activity through a dedicated statistics page. Tofa and Silo support is in beta.
 
 <p align="center">
   <img src="https://img.shields.io/github/v/release/Lazaros-Chalkidis/unraid-streamviewer?label=Latest%20Version&color=blue" style="margin: 4px;" />&nbsp;
@@ -52,8 +52,8 @@ Under Tools > Viewers Suite > Stream Viewer. Every tab except Active Stream/s ne
 **Server Integration**
 - Plex sign-in at plex.tv with automatic server discovery. The account token is never stored
 - Jellyfin and Emby by server URL and API key, with Test Connection before adding
-- Tofa by direct server URL and API key, with live streams, watch history recording and library counts
-- Silo by server URL and a scoped API key, with live streams, watch history recording and library counts
+- Tofa (beta) by direct server URL and API key, with live streams, watch history recording and library counts
+- Silo (beta) by server URL and a scoped API key, with live streams, watch history recording and library counts
 - A server that moved is found again after three failed checks: Plex through plex.tv, Jellyfin and Emby among the Docker containers on the same Unraid
 - Detection of a local Plex container that is reached through a remote address, with a one-click switch to the local one
 
@@ -91,7 +91,7 @@ After installation, go to Settings > Stream Viewer Settings, in the User Utiliti
 | Jellyfin | Display Name, Server URL and an API Key made in the server dashboard under API Keys. Test Connection tries them, Add Server adds the server |
 | Emby | Same as Jellyfin |
 | Tofa | Display Name, direct server URL (default port 33333) and an API key from Admin > Settings > API. Choose **Read only** to monitor streams or **Read only, can stop streams** to use the Stop button. Run Test Connection, then Add Server and Apply. |
-| Silo | Display Name, server URL (default port 8090) and an API key made on an admin account with the **admin:monitor:read** and **catalog:read** scopes (catalog:read fills the Synopsis). Add **admin:sessions:control** to use the Stop button. Run Test Connection, then Add Server and Apply. |
+| Silo | Display Name, server URL (default port 8090) and an API key made on an admin account with the **admin:monitor:read** scope. Two more scopes are optional: **catalog:read** shows the Synopsis and **admin:sessions:control** enables the Stop button. Run Test Connection, then Add Server and Apply. |
 
 Up to 10 servers in total. A configured server can be renamed, switched off or removed.
 
@@ -150,8 +150,10 @@ The same options for the Active Stream/s tab of the statistics page, kept separa
 | Plex | Yes | Yes, with Plex Pass | Speed | No | Sign in at plex.tv |
 | Jellyfin | Yes | Yes | Reasons, buffer | Yes | URL and API key |
 | Emby | Yes | Yes | Reasons, buffer | Yes | URL and API key |
-| Tofa | Yes | Yes, with stop permission | Reasons, speed | No | Direct URL and API key |
-| Silo | Yes | Yes, with stop scope | Reasons | No | URL and scoped API key |
+| Tofa (beta) | Yes | Yes, with stop permission | Reasons, speed | No | Direct URL and API key |
+| Silo (beta) | Yes | Yes, with stop scope | Reasons | No | URL and scoped API key |
+
+Tofa and Silo are beta. Neither server has a stable release yet, so their API can change and something here may stop working after a server update. If it does, please report it on GitHub Issues. Recently added items and finding a server that moved are not available for them.
 
 ## Security
 
@@ -166,7 +168,7 @@ The same options for the Active Stream/s tab of the statistics page, kept separa
 - Docker container ID hex-only validation before it is used on the Docker socket
 - URL validation on outbound HTTP requests
 - Security headers on all JSON responses (X-Frame-Options, X-Content-Type-Options, CSP, X-XSS-Protection, Referrer-Policy) with Cache-Control: no-cache, must-revalidate
-- Image proxy limited to poster images of the configured servers, or of a public plex.direct address. The access key of a configured server is added on the server side
+- Image proxy limited to poster images of the configured servers, or of a public plex.direct address. The access key of a configured server is added on the server side. Silo posters use signed links and get no key. For Tofa and Silo the proxy follows one redirect, only to an image path on the same server
 - Proxied images must be JPEG, PNG, GIF or WebP, with a 5 MB size cap
 - Plex account token never stored, only per-server access keys are saved
 - Saved access keys are not printed back into the settings page
@@ -251,7 +253,8 @@ unraid-streamviewer/
 │   ├── img/
 │   │   ├── streamviewer.png
 │   │   ├── streamviewerplugin.png
-│   │   └── avatar.png
+│   │   ├── avatar.png
+│   │   └── jjermany.png
 │   ├── icons/
 │   │   └── cast.svg
 │   ├── event/

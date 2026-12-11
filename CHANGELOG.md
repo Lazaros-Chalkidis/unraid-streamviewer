@@ -1,6 +1,14 @@
 
 # Stream Viewer
 
+## v2026.12.11
+
+### New
+- Tofa servers (beta). Add one on the new Tofa tab with its direct address and an API key. Live streams and live TV, posters, synopsis, stop stream, libraries, history and charts.
+- Silo servers (beta). Add one on the new Silo tab with its address and a scoped API key. Live streams, posters, synopsis, stop stream, libraries, history and charts.
+- Both are marked Beta because neither server has a stable release yet, so their API can change. Recently added items and finding a server that moved are not available for them.
+- Both were contributed by jjermany. Thank you.
+
 ## v2026.11.27
 
 ### Improvements
