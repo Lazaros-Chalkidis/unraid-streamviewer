@@ -15,7 +15,11 @@ final class StreamViewerEndpoint
     private const PLUGIN_NAME          = 'streamviewer';
     private const CFG_FILE             = '/boot/config/plugins/streamviewer/streamviewer.cfg';
     private const MAX_SERVERS          = 10;
-    private const VALID_TYPES          = ['plex', 'jellyfin', 'emby'];
+    private const VALID_TYPES          = ['plex', 'jellyfin', 'emby', 'tofa'];
+    private const TOFA_API             = '/api/v1';
+    private const TOFA_NOW_PLAYING     = '/system/activity/now-playing';
+    private const TOFA_SESSIONS        = '/system/playback/sessions';
+    private const TOFA_UUID            = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
 
     private const PLEX_CLIENT_ID       = 'stream-viewer-unraid';
     private const PLEX_PRODUCT         = 'Stream Viewer for Unraid';
@@ -30,6 +34,7 @@ final class StreamViewerEndpoint
 
     private const HTTP_TIMEOUT         = 7;
     private const HTTP_CONNECT_TIMEOUT = 4;
+    private const TOFA_DETAIL_TIMEOUT  = 2;
     private const THUMB_MAX_BYTES      = 5 * 1024 * 1024;
 
     private const REDISCOVER_AFTER     = 3;
@@ -202,6 +207,9 @@ final class StreamViewerEndpoint
 
     private function mediaAuthHeaders(string $type, string $token): array
     {
+        if ($type === 'tofa') {
+            return ['Authorization' => 'Bearer ' . $token, 'Accept' => 'application/json'];
+        }
         if ($type === 'emby') {
             return ['X-Emby-Token' => $token, 'Accept' => 'application/json'];
         }
@@ -959,7 +967,7 @@ final class StreamViewerEndpoint
         $dbFile = (string)$this->statsDbFile();
 
         foreach ($servers as $srv) {
-            if ($srv['type'] === 'plex') continue;
+            if (!in_array($srv['type'], ['jellyfin', 'emby'], true)) continue;
 
             $metaKey   = 'dl_since_' . (int)$srv['id'];
             $statePath = self::CACHE_DIR . '/dl_' . (int)$srv['id'] . '.json';
@@ -1311,7 +1319,7 @@ final class StreamViewerEndpoint
             $payload[] = ['query' => $ip, 'fields' => 'status,country,countryCode,regionName,city,lat,lon,query'];
         }
 
-        [$body, $code, $err] = $this->httpPostJson(
+        [$body, $code, $err] = $this->httpSendJson(
             'http://ip-api.com/batch?fields=status,country,countryCode,regionName,city,lat,lon,query',
             json_encode($payload)
         );
@@ -1708,8 +1716,8 @@ final class StreamViewerEndpoint
 
         $mh      = curl_multi_init();
         $handles = [];
+        $tofaDetails = [];
         $results = [];
-        $verify  = $this->verifySsl;
         $now     = time();
 
         foreach ($servers as $i => $srv) {
@@ -1720,19 +1728,15 @@ final class StreamViewerEndpoint
                 continue;
             }
             [$url, $hdrs] = $this->sessionEndpoint($srv);
-            $ch = curl_init($url);
-            curl_setopt_array($ch, [
-                CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_TIMEOUT        => self::HTTP_TIMEOUT,
-                CURLOPT_CONNECTTIMEOUT => self::HTTP_CONNECT_TIMEOUT,
-                CURLOPT_FOLLOWLOCATION => true,
-                CURLOPT_MAXREDIRS      => 3,
-                CURLOPT_SSL_VERIFYPEER => $verify,
-                CURLOPT_SSL_VERIFYHOST => $verify ? 2 : 0,
-                CURLOPT_HTTPHEADER     => $this->buildCurlHeaders($hdrs),
-            ]);
+            $isTofa = $srv['type'] === 'tofa';
+            $ch = $this->getCurlHandle($url, $hdrs, $this->verifySsl, !$isTofa);
             curl_multi_add_handle($mh, $ch);
             $handles[$i] = $ch;
+            if ($isTofa) {
+                $details = $this->getCurlHandle($srv['url'] . self::TOFA_API . self::TOFA_SESSIONS, $hdrs, $this->verifySsl, false, self::TOFA_DETAIL_TIMEOUT);
+                curl_multi_add_handle($mh, $details);
+                $tofaDetails[$i] = $details;
+            }
         }
 
         do {
@@ -1743,6 +1747,16 @@ final class StreamViewerEndpoint
         $errno = [];
         while ($info = curl_multi_info_read($mh)) {
             $errno[spl_object_id($info['handle'])] = (int)$info['result'];
+        }
+
+        $detailBodies = [];
+        foreach ($tofaDetails as $i => $ch) {
+            $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            if (($errno[spl_object_id($ch)] ?? -1) === CURLE_OK && $code === 200) {
+                $detailBodies[$i] = curl_multi_getcontent($ch) ?: '';
+            }
+            curl_multi_remove_handle($mh, $ch);
+            curl_close($ch);
         }
 
         foreach ($handles as $i => $ch) {
@@ -1759,12 +1773,16 @@ final class StreamViewerEndpoint
 
             if ($err === null && $code >= 200 && $code < 300) {
                 if ($index > 0) $this->resetFailure($index);
-                $results[$i] = $this->parseSessions($srv, $body ?: '');
+                $results[$i] = $this->parseSessions($srv, $body ?: '', $detailBodies[$i] ?? '');
                 continue;
             }
 
             if ($err === null && $code === 401) {
                 $results[$i] = ['ok' => false, 'sessions' => [], 'error' => 'Invalid API key'];
+                continue;
+            }
+            if ($srv['type'] === 'tofa' && $err === null && $code === 403) {
+                $results[$i] = ['ok' => false, 'sessions' => [], 'error' => 'API key cannot read Tofa playback activity'];
                 continue;
             }
 
@@ -1804,6 +1822,10 @@ final class StreamViewerEndpoint
                 $srv['url'] . '/status/sessions',
                 ['X-Plex-Token' => $srv['token'], 'Accept' => 'application/json'],
             ],
+            'tofa' => [
+                $srv['url'] . self::TOFA_API . self::TOFA_NOW_PLAYING,
+                $this->mediaAuthHeaders('tofa', $srv['token']),
+            ],
             default => [
                 $srv['url'] . '/Sessions?ActiveWithinSeconds=960',
                 $this->mediaAuthHeaders($srv['type'], $srv['token']),
@@ -1811,13 +1833,14 @@ final class StreamViewerEndpoint
         };
     }
 
-    private function parseSessions(array $srv, string $body): array
+    private function parseSessions(array $srv, string $body, string $details = ''): array
     {
         try {
             return match($srv['type']) {
                 'plex'     => $this->parsePlexBody($srv, $body),
                 'jellyfin' => $this->parseJellyfinBody($srv, $body),
                 'emby'     => $this->parseEmbyBody($srv, $body),
+                'tofa'     => $this->parseTofaBody($srv, $body, $details),
                 default    => ['ok' => false, 'sessions' => [], 'error' => 'Unknown type'],
             };
         } catch (\Throwable $e) {
@@ -1830,6 +1853,7 @@ final class StreamViewerEndpoint
         return match($srv['type']) {
             'plex'             => $this->fetchPlexSessions($srv),
             'jellyfin', 'emby' => $this->fetchJellyfinSessions($srv),
+            'tofa'             => $this->fetchTofaSessions($srv),
             default            => ['ok' => false, 'sessions' => [], 'error' => 'Unknown server type'],
         };
     }
@@ -2026,6 +2050,11 @@ final class StreamViewerEndpoint
         return 'SDR';
     }
 
+    private function subCodecLabel(string $codec): string
+    {
+        return match(strtolower($codec)) { 'subrip' => 'srt', 'pgssub' => 'pgs', 'dvdsub' => 'vobsub', default => $codec };
+    }
+
     private function jfVideoRange(array $stream): string
     {
         foreach (['VideoRangeType', 'ExtendedVideoType', 'VideoRange'] as $key) {
@@ -2118,7 +2147,7 @@ final class StreamViewerEndpoint
                 if ($sType === 'Subtitle' && $subLang === '') {
                     $subLang  = $this->str($s['Language']  ?? $s['DisplayTitle'] ?? '');
                     $subCodec = $this->str($s['Codec']     ?? '');
-                    $subCodec = match(strtolower($subCodec)) { 'subrip' => 'srt', 'pgssub' => 'pgs', 'dvdsub' => 'vobsub', default => $subCodec };
+                    $subCodec = $this->subCodecLabel($subCodec);
                 }
             }
 
@@ -2258,6 +2287,189 @@ final class StreamViewerEndpoint
         return $result;
     }
 
+    private function fetchTofaSessions(array $srv): array
+    {
+        [$url, $headers] = $this->sessionEndpoint($srv);
+        [$body, $code, $error] = $this->httpGet($url, $headers, followRedirects: false);
+        if ($code !== 200 || $body === null) {
+            $error ??= match ($code) {
+                401 => 'Invalid API key',
+                403 => 'API key cannot read Tofa playback activity',
+                default => "HTTP {$code}",
+            };
+            return ['ok' => false, 'sessions' => [], 'error' => $error];
+        }
+        [$details, $detailCode] = $this->httpGet($srv['url'] . self::TOFA_API . self::TOFA_SESSIONS, $headers, followRedirects: false, timeout: self::TOFA_DETAIL_TIMEOUT);
+        return $this->parseSessions($srv, $body, $detailCode === 200 ? (string)$details : '');
+    }
+
+    private function parseTofaBody(array $srv, string $body, string $details): array
+    {
+        if (!is_array(json_decode($body)->sessions ?? null)) {
+            return ['ok' => false, 'sessions' => [], 'error' => 'Invalid Tofa playback response'];
+        }
+        $data = json_decode($body, true);
+        $byId = [];
+        foreach ((array)json_decode($details, true) as $detail) {
+            $detailId = $this->str($detail['session_id'] ?? '');
+            if ($detailId !== '') $byId[$detailId] = $detail;
+        }
+
+        $mediaById = $this->tofaMediaInfo($srv, array_column($data['sessions'], 'media_id'));
+        $sessions = [];
+        foreach ($data['sessions'] as $entry) {
+            $id = $this->str($entry['session_id'] ?? '');
+            if ($id === '') continue;
+            $entry = array_replace($byId[$id] ?? [], array_filter($entry, static fn($value) => $value !== null));
+            $title = $this->str($entry['media_title'] ?? null, 'Unknown');
+            $mediaId = $this->str($entry['media_id'] ?? '');
+            $media = $mediaById[$mediaId] ?? [];
+            $live = !empty($entry['live_channel_id']);
+            $duration = $this->int($entry['duration_ms'] ?? 0);
+            $position = $this->int($entry['position_ms'] ?? round($duration * $this->float($entry['progress_pct'] ?? 0) / 100));
+            $playType = match ($entry['play_method'] ?? '') {
+                'Transcode' => 'transcode',
+                'DirectStream' => 'direct_stream',
+                default => 'direct_play',
+            };
+            $state = !empty($entry['is_paused']) ? 'paused'
+                : (($entry['player_state'] ?? '') === 'buffering' ? 'buffering' : 'playing');
+            $source = $this->tofaResolution($this->str($entry['source_resolution'] ?? ''));
+            $resolution = $this->tofaResolution($this->str($entry['resolution'] ?? '')) ?: $source;
+            $bitrate = $this->int($entry['observed_bitrate_kbps'] ?? $entry['source_bitrate_kbps'] ?? 0);
+            $encode = $entry['video_encode'] ?? null;
+            $reasons = $entry['transcode_reasons'] ?? $entry['transcode_reason_codes'] ?? [];
+
+            $sessions[$id] = $this->normalizeSession([
+                'server_name'    => $srv['name'],
+                'server_id'      => $srv['id'] ?? 0,
+                'server_type'    => 'tofa',
+                'session_id'     => $id,
+                'session_key'    => $id,
+                'title'          => $title,
+                'media_type'     => $live ? 'channel' : ($media['type'] ?? (preg_match('/\bS\d+E\d+\b/i', $title) ? 'episode' : 'video')),
+                'user'           => $this->str($entry['profile_name'] ?? $entry['username'] ?? null, 'Unknown'),
+                'device'         => $this->str($entry['device_name'] ?? $entry['device_model'] ?? null, 'Unknown'),
+                'client'         => $this->str($entry['client_name'] ?? ''),
+                'platform'       => $this->str($entry['platform'] ?? ''),
+                'ip_address'     => $this->str($entry['client_ip'] ?? ''),
+                'state'          => $state,
+                'play_type'      => $playType,
+                'duration_ms'    => $duration,
+                'progress_ms'    => $position,
+                'quality'        => $source ?: $resolution,
+                'stream_resolution' => $resolution,
+                'resolution_label'  => ($source !== '' && $resolution !== '' && $source !== $resolution)
+                    ? $this->tofaQuality($source) . '→' . $this->tofaQuality($resolution) : '',
+                'bitrate'        => $bitrate,
+                'bandwidth_kbps' => $state === 'paused' ? 0 : $bitrate,
+                'video_codec'    => $this->str($entry['video_codec'] ?? ''),
+                'audio_codec'    => $this->str($entry['output_audio_codec'] ?? $entry['audio_codec'] ?? ''),
+                'video_range'    => $this->tofaVideoRange($this->str($entry['source_hdr'] ?? '')),
+                'subtitle_language'     => $this->str($entry['selected_subtitle']['language'] ?? ''),
+                'subtitle_codec'        => $this->subCodecLabel($this->str($entry['selected_subtitle']['codec'] ?? '')),
+                'transcode_video_codec' => $playType === 'transcode' ? $this->str($entry['output_video_codec'] ?? '') : '',
+                'transcode_speed'       => $this->float($entry['transcode_speed'] ?? 0),
+                'hw_accel'              => $playType === 'transcode' && is_array($encode) && !empty($encode['hardware'])
+                    ? $this->hwName($encode['backend'] ?? '') : '',
+                'transcode_reasons'     => implode(', ', array_filter((array)$reasons, 'is_string')),
+                'thumb_url'      => preg_match('#^' . self::TOFA_UUID . '$#iD', $mediaId)
+                    ? $srv['url'] . self::TOFA_API . '/artwork/' . $mediaId . '/poster' : '',
+                'summary'        => $media['overview'] ?? '',
+            ]);
+        }
+
+        foreach ((array)($data['live_sessions'] ?? []) as $entry) {
+            $id = $this->str($entry['session_id'] ?? '');
+            if ($id === '' || isset($sessions[$id])) continue;
+            $viewer = $entry['viewer'] ?? [];
+            $player = $entry['player'] ?? [];
+            $sent = $entry['sent'] ?? [];
+            $state = match ($player['player_state'] ?? '') {
+                'paused', 'buffering' => $player['player_state'],
+                default => 'playing',
+            };
+            $resolution = $this->heightToLabel($this->int($sent['height'] ?? $viewer['rendition_height'] ?? 0));
+            $bitrate = $this->int($sent['bitrate_kbps'] ?? $player['bitrate_kbps'] ?? 0);
+            $sessions[$id] = $this->normalizeSession([
+                'server_name'    => $srv['name'],
+                'server_id'      => $srv['id'] ?? 0,
+                'server_type'    => 'tofa',
+                'session_id'     => $id,
+                'session_key'    => $id,
+                'can_stop'       => false,
+                'title'          => $this->str($viewer['programme_title'] ?? $viewer['channel_name'] ?? null, 'Live TV'),
+                'media_type'     => 'channel',
+                'user'           => $this->str($viewer['profile_name'] ?? $viewer['user_name'] ?? null, 'Unknown'),
+                'device'         => $this->str($viewer['device_name'] ?? $viewer['device_model'] ?? null, 'Unknown'),
+                'client'         => $this->str($viewer['client_name'] ?? ''),
+                'platform'       => $this->str($entry['platform'] ?? ''),
+                'state'          => $state,
+                'play_type'      => ($viewer['delivery'] ?? '') === 'transcode' ? 'transcode' : 'direct_stream',
+                'quality'        => $resolution,
+                'stream_resolution' => $resolution,
+                'bitrate'        => $bitrate,
+                'bandwidth_kbps' => $state === 'paused' ? 0 : $bitrate,
+                'video_codec'    => $this->str($sent['video_codec'] ?? ''),
+                'audio_codec'    => $this->str($sent['audio_codec'] ?? ''),
+                'audio_channels' => $this->int($sent['audio_channels'] ?? 0),
+            ]);
+        }
+
+        return ['ok' => true, 'sessions' => array_values($sessions)];
+    }
+
+    private function tofaMediaInfo(array $srv, array $ids): array
+    {
+        $ids = array_unique(array_filter($ids, static fn($id) => is_string($id) && preg_match('#^' . self::TOFA_UUID . '$#iD', $id)));
+        if (!$ids) return [];
+        $cachePath = self::CACHE_DIR . '/tofa_media_' . (int)($srv['id'] ?? 0) . '.json';
+        $serverKey = hash('sha256', $srv['url'] . "\0" . $srv['token']);
+        $cache = json_decode((string)$this->cacheGet($cachePath, self::LIBRARY_CACHE_TTL * 1000), true);
+        $known = ($cache['server'] ?? '') === $serverKey ? ($cache['media'] ?? []) : [];
+        $missing = array_slice(array_values(array_diff($ids, array_keys($known))), 0, 50);
+        if (!$missing) return $known;
+
+        $headers = $this->mediaAuthHeaders('tofa', $srv['token']);
+        $url = $srv['url'] . self::TOFA_API . '/media/batch';
+        [$body, $code] = $this->httpSendJson($url, json_encode(['ids' => $missing]), $headers, timeout: 2);
+        $data = $code === 200 && is_string($body) ? json_decode($body, true) : null;
+
+        $media = array_intersect_key($known, array_flip($ids));
+        foreach ($missing as $id) $media[$id] = [];
+        foreach (is_array($data) ? $data : [] as $item) {
+            $id = $this->str($item['id'] ?? '');
+            if (!in_array($id, $missing, true)) continue;
+            $media[$id] = [
+                'type' => match ($item['media_type'] ?? '') {
+                    'movie' => 'movie',
+                    'tv' => 'episode',
+                    default => 'video',
+                },
+                'overview' => $this->str($item['overview'] ?? ''),
+            ];
+        }
+        $this->cachePut($cachePath, (string)json_encode(['server' => $serverKey, 'media' => $media]));
+        return $media;
+    }
+
+    private function tofaResolution(string $value): string
+    {
+        if (preg_match('/^(?:4k|uhd)$/i', $value)) return '4k';
+        if (preg_match('/^(?:\d+\s*[x×]\s*)?(\d{3,4})[pi]?$/iu', $value, $m)) return $this->heightToLabel((int)$m[1]);
+        return '';
+    }
+
+    private function tofaVideoRange(string $value): string
+    {
+        return $value === '' ? '' : $this->jfVideoRange(['VideoRange' => str_replace(['_', '-'], '', $value)]);
+    }
+
+    private function tofaQuality(string $resolution): string
+    {
+        return $resolution === '4k' ? '4K' : ($resolution === '' ? '' : $resolution . 'p');
+    }
+
     private function buildTitle(array $item): string
     {
         $type  = strtolower($this->str($item['type']  ?? null, 'video'));
@@ -2314,6 +2526,7 @@ final class StreamViewerEndpoint
             'server_type'           => $this->sanitizeStr($raw['server_type']           ?? ''),
             'session_id'            => $this->sanitizeStr($raw['session_id']            ?? ''),
             'session_key'           => $this->sanitizeStr($raw['session_key']           ?? ''),
+            'can_stop'              => $raw['can_stop']                               ?? true,
             'plex_session_uuid'     => $this->sanitizeStr($raw['plex_session_uuid']     ?? ''),
             'title'                 => $this->sanitizeStr($raw['title']                 ?? 'Unknown'),
             'media_type'            => $this->sanitizeStr($raw['media_type']            ?? 'video'),
@@ -2363,6 +2576,7 @@ final class StreamViewerEndpoint
 
         $allowed  = false;
         $authHead = [];
+        $tofaArtwork = false;
         foreach ($this->getEnabledServers($this->loadCfg()) as $srv) {
             $base = $srv['url'] . '/';
             if (strncmp($url, $base, strlen($base)) !== 0) continue;
@@ -2371,10 +2585,15 @@ final class StreamViewerEndpoint
                 if (strncmp($rest, 'photo/:/transcode?', 18) !== 0) continue;
                 $authHead[] = 'X-Plex-Token: ' . $srv['token'];
             } else {
-                if (!preg_match('#^Items/[A-Za-z0-9-]+/Images/Primary(\?|$)#', $rest)) continue;
+                $tofa = $srv['type'] === 'tofa';
+                $pattern = $tofa
+                    ? '#^api/v1/artwork/' . self::TOFA_UUID . '/poster$#iD'
+                    : '#^Items/[A-Za-z0-9-]+/Images/Primary(\?|$)#';
+                if (!preg_match($pattern, $rest)) continue;
                 foreach ($this->mediaAuthHeaders($srv['type'], $srv['token']) as $k => $v) {
                     if ($k !== 'Accept') $authHead[] = $k . ': ' . $v;
                 }
+                $tofaArtwork = $tofa;
             }
             $allowed = true;
             break;
@@ -2407,6 +2626,14 @@ final class StreamViewerEndpoint
         if ($authHead) curl_setopt($ch, CURLOPT_HTTPHEADER, $authHead);
         $body   = curl_exec($ch);
         $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        if ($tofaArtwork && $status === 302) {
+            $target = (string)curl_getinfo($ch, CURLINFO_REDIRECT_URL);
+            if ($this->isTofaArtworkRedirect($url, $target)) {
+                curl_setopt($ch, CURLOPT_URL, $target);
+                $body = curl_exec($ch);
+                $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            }
+        }
         curl_close($ch);
 
         $mime = (is_string($body) && $status >= 200 && $status < 300) ? self::imageMime($body) : null;
@@ -2419,6 +2646,22 @@ final class StreamViewerEndpoint
         header('X-Content-Type-Options: nosniff');
         echo $body;
         exit;
+    }
+
+    private function isTofaArtworkRedirect(string $from, string $to): bool
+    {
+        $base = parse_url($from);
+        $target = parse_url($to);
+        if (!$target || isset($target['user']) || isset($target['pass']) || isset($target['fragment'])) return false;
+        foreach (['scheme', 'host', 'port'] as $part) {
+            if (($target[$part] ?? null) !== ($base[$part] ?? null)) return false;
+        }
+        $prefix = preg_replace('#/api/v1/artwork/.*$#iD', '', $base['path'] ?? '');
+        $path = $target['path'] ?? '';
+        $image = '#^/cache/images/[a-z]+/[A-Za-z0-9_-][A-Za-z0-9._-]*$#D';
+        $withinBase = $prefix !== '' && str_starts_with($path, $prefix . '/');
+        return (preg_match($image, $path) || ($withinBase && preg_match($image, substr($path, strlen($prefix)))))
+            && (!isset($target['query']) || preg_match('/^[wh]=\d{1,4}$/D', $target['query']));
     }
 
     private static function imageMime(string $body): ?string
@@ -2481,6 +2724,21 @@ final class StreamViewerEndpoint
         if (!in_array($type, self::VALID_TYPES, true)) $this->json(['ok' => false, 'error' => 'Invalid or missing server type']);
         if ($url   === '') $this->json(['ok' => false, 'error' => 'No URL configured']);
         if ($token === '') $this->json(['ok' => false, 'error' => 'No token/API key configured']);
+
+        if ($type === 'tofa') {
+            [$testUrl, $headers] = $this->sessionEndpoint(compact('type', 'url', 'token'));
+            [$body, $httpCode, $err] = $this->httpGet($testUrl, $headers, followRedirects: false);
+            $error = $err ?? match ($httpCode) {
+                200 => is_array(json_decode((string)$body)->sessions ?? null) ? null : 'Invalid Tofa playback response',
+                401 => 'Authentication failed - check your Tofa API key',
+                403 => 'API key cannot read Tofa playback activity',
+                404 => 'Tofa playback endpoint unavailable - check the server URL and version',
+                default => "HTTP {$httpCode}",
+            };
+            $this->json($error === null
+                ? ['ok' => true, 'server' => $name, 'type' => $type, 'http' => $httpCode]
+                : ['ok' => false, 'server' => $name, 'error' => $error]);
+        }
 
         [$testUrl, $headers] = match($type) {
             'plex'             => [$url . '/', ['X-Plex-Token' => $token, 'Accept' => 'application/json']],
@@ -2651,15 +2909,16 @@ final class StreamViewerEndpoint
         $res = $stmt->execute();
 
         $rawDays = [];
+        $template = array_fill_keys(self::VALID_TYPES, 0);
         while ($row = $res->fetchArray(SQLITE3_ASSOC)) {
             $d = (string)($row['day'] ?? '');
-            if (!isset($rawDays[$d])) $rawDays[$d] = ['date' => $d, 'plex' => 0, 'jellyfin' => 0, 'emby' => 0];
+            if (!isset($rawDays[$d])) $rawDays[$d] = ['date' => $d] + $template;
             $st = (string)($row['server_type'] ?? '');
             if (isset($rawDays[$d][$st])) $rawDays[$d][$st] = (int)$row['cnt'];
         }
         $stmt->close();
 
-        $this->json(['daily' => $this->fillDays($this->statsFillStart($db), $rawDays, ['plex' => 0, 'jellyfin' => 0, 'emby' => 0])]);
+        $this->json(['daily' => $this->fillDays($this->statsFillStart($db), $rawDays, $template)]);
     }
 
     private function replyGetTopMedia(): void
@@ -3165,9 +3424,10 @@ final class StreamViewerEndpoint
         $stmt->bindValue(':cutoff', $cutoff, SQLITE3_INTEGER);
         $res = $stmt->execute();
         $watchDays = [];
+        $serverTemplate = array_fill_keys(self::VALID_TYPES, 0);
         while ($row = $res->fetchArray(SQLITE3_ASSOC)) {
             $d = (string)$row['day'];
-            if (!isset($watchDays[$d])) $watchDays[$d] = ['date' => $d, 'plex' => 0, 'jellyfin' => 0, 'emby' => 0];
+            if (!isset($watchDays[$d])) $watchDays[$d] = ['date' => $d] + $serverTemplate;
             $st = (string)($row['server_type'] ?? '');
             if (isset($watchDays[$d][$st])) {
                 $watchDays[$d][$st] = round((int)$row['total_sec'] / 3600, 2);
@@ -3468,7 +3728,7 @@ final class StreamViewerEndpoint
         $stmt->close();
 
         $this->json([
-            'watch_time_daily'   => $this->fillDays($fillStart, $watchDays, ['plex' => 0, 'jellyfin' => 0, 'emby' => 0]),
+            'watch_time_daily'   => $this->fillDays($fillStart, $watchDays, $serverTemplate),
             'peak_hours'         => $peakHours,
             'play_type_dist'     => $playDist,
             'media_type_dist'    => $mediaDist,
@@ -3893,6 +4153,7 @@ final class StreamViewerEndpoint
             'plex'     => $this->fetchPlexLibraries($srv),
             'jellyfin' => $this->fetchJfLibraries($srv),
             'emby'     => $this->fetchJfLibraries($srv),
+            'tofa'     => $this->fetchTofaLibraries($srv),
             default    => null,
         };
     }
@@ -3905,6 +4166,31 @@ final class StreamViewerEndpoint
             'emby'     => $this->fetchJfRecentlyAdded($srv),
             default    => null,
         };
+    }
+
+    private function fetchTofaLibraries(array $srv): ?array
+    {
+        $url = $srv['url'] . self::TOFA_API . '/libraries?stats=true&all=true';
+        [$body, $code] = $this->httpGet($url, $this->mediaAuthHeaders('tofa', $srv['token']), followRedirects: false);
+        if ($code !== 200 || $body === null || !is_array(json_decode($body))) return null;
+
+        $libraries = [];
+        foreach (json_decode($body, true) as $item) {
+            $id = $this->str($item['id'] ?? '');
+            if ($id === '') continue;
+            $libraries[] = [
+                'id'            => $id,
+                'name'          => $this->str($item['name'] ?? ''),
+                'type'          => match ($item['library_kind'] ?? $item['media_type'] ?? '') {
+                    'movie' => 'movie',
+                    'tv'    => 'show',
+                    default => 'other',
+                },
+                'total_items'   => $this->int($item['stats']['item_count'] ?? 0),
+                'episode_count' => $this->int($item['stats']['episode_count'] ?? 0),
+            ];
+        }
+        return $libraries;
     }
 
     private function fetchPlexLibraries(array $srv): ?array
@@ -4190,9 +4476,25 @@ final class StreamViewerEndpoint
         $result = match($type) {
             'plex'             => $this->killPlexSession($url, $token, $sessionKey, $plexUuid, $reason),
             'jellyfin', 'emby' => $this->killJfSession($type, $url, $token, $sessionId, $reason),
+            'tofa'             => $this->killTofaSession($url, $token, $sessionId, $reason),
             default            => ['ok' => false, 'error' => 'Unsupported'],
         };
         $this->json($result);
+    }
+
+    private function killTofaSession(string $url, string $token, string $sessionId, string $reason): array
+    {
+        if (!preg_match('#^' . self::TOFA_UUID . '$#iD', $sessionId)) return ['ok' => false, 'error' => 'Invalid Tofa session ID'];
+        $url .= self::TOFA_API . self::TOFA_SESSIONS . '/' . $sessionId;
+        $body = json_encode(['message' => $reason], JSON_INVALID_UTF8_SUBSTITUTE);
+        [, $code, $error] = $this->httpSendJson($url, $body, $this->mediaAuthHeaders('tofa', $token), 'DELETE');
+        if ($error !== null) return ['ok' => false, 'error' => $error];
+        if ($code >= 200 && $code < 300) return ['ok' => true];
+        return ['ok' => false, 'error' => match ($code) {
+            403 => 'Use a Tofa API key with permission to stop streams',
+            404 => 'The Tofa stream has already ended or cannot be stopped',
+            default => "HTTP {$code}",
+        }];
     }
 
     private function killPlexSession(string $url, string $token, string $sessionKey, string $sessionUuid, string $reason): array
@@ -4229,13 +4531,13 @@ final class StreamViewerEndpoint
         $headers = $this->mediaAuthHeaders($type, $token);
 
         $stopUrl = $url . '/Sessions/' . rawurlencode($sessionId) . '/Playing/Stop';
-        [$body, $httpCode, $err] = $this->httpPostJson($stopUrl, '{}', $headers);
+        [$body, $httpCode, $err] = $this->httpSendJson($stopUrl, '{}', $headers);
         if ($err !== null) return ['ok' => false, 'error' => $err];
         if ($httpCode >= 200 && $httpCode < 300) return ['ok' => true];
 
         if ($httpCode === 404) {
             $cmdUrl = $url . '/Sessions/' . rawurlencode($sessionId) . '/Command/Stop';
-            [$body, $httpCode, $err] = $this->httpPostJson($cmdUrl, '{}', $headers);
+            [$body, $httpCode, $err] = $this->httpSendJson($cmdUrl, '{}', $headers);
             if ($err !== null) return ['ok' => false, 'error' => $err];
             if ($httpCode >= 200 && $httpCode < 300) return ['ok' => true];
         }
@@ -4821,7 +5123,7 @@ final class StreamViewerEndpoint
         return self::writeCfgFile($new);
     }
 
-    private function httpGet(string $url, array $headers = [], bool $forceVerify = false): array
+    private function httpGet(string $url, array $headers = [], bool $forceVerify = false, bool $followRedirects = true, int $timeout = self::HTTP_TIMEOUT): array
     {
         if (!filter_var($url, FILTER_VALIDATE_URL)
             || !in_array(parse_url($url, PHP_URL_SCHEME), ['http', 'https'], true)) {
@@ -4829,18 +5131,7 @@ final class StreamViewerEndpoint
         }
         if (!function_exists('curl_init')) return [null, 0, 'cURL not available'];
 
-        $verify = $forceVerify || $this->verifySsl;
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT        => self::HTTP_TIMEOUT,
-            CURLOPT_CONNECTTIMEOUT => self::HTTP_CONNECT_TIMEOUT,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_MAXREDIRS      => 3,
-            CURLOPT_SSL_VERIFYPEER => $verify,
-            CURLOPT_SSL_VERIFYHOST => $verify ? 2 : 0,
-            CURLOPT_HTTPHEADER     => $this->buildCurlHeaders($headers),
-        ]);
+        $ch = $this->getCurlHandle($url, $headers, $forceVerify || $this->verifySsl, $followRedirects, $timeout);
         $body = curl_exec($ch);
         $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $err  = curl_error($ch) ?: null;
@@ -4848,7 +5139,23 @@ final class StreamViewerEndpoint
         return [$body === false ? null : $body, $code, $err];
     }
 
-    private function httpPostJson(string $url, string $jsonBody, array $headers = []): array
+    private function getCurlHandle(string $url, array $headers, bool $verify, bool $followRedirects, int $timeout = self::HTTP_TIMEOUT): \CurlHandle
+    {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => $timeout,
+            CURLOPT_CONNECTTIMEOUT => min($timeout, self::HTTP_CONNECT_TIMEOUT),
+            CURLOPT_FOLLOWLOCATION => $followRedirects,
+            CURLOPT_MAXREDIRS      => 3,
+            CURLOPT_SSL_VERIFYPEER => $verify,
+            CURLOPT_SSL_VERIFYHOST => $verify ? 2 : 0,
+            CURLOPT_HTTPHEADER     => $this->buildCurlHeaders($headers),
+        ]);
+        return $ch;
+    }
+
+    private function httpSendJson(string $url, string $jsonBody, array $headers = [], string $method = 'POST', int $timeout = self::HTTP_TIMEOUT): array
     {
         if (!filter_var($url, FILTER_VALIDATE_URL)) return [null, 0, 'Invalid URL'];
         if (!function_exists('curl_init')) return [null, 0, 'cURL not available'];
@@ -4858,9 +5165,9 @@ final class StreamViewerEndpoint
         $ch = curl_init($url);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT        => self::HTTP_TIMEOUT,
-            CURLOPT_CONNECTTIMEOUT => self::HTTP_CONNECT_TIMEOUT,
-            CURLOPT_POST           => true,
+            CURLOPT_TIMEOUT        => $timeout,
+            CURLOPT_CONNECTTIMEOUT => min($timeout, self::HTTP_CONNECT_TIMEOUT),
+            CURLOPT_CUSTOMREQUEST  => $method,
             CURLOPT_POSTFIELDS     => $jsonBody,
             CURLOPT_SSL_VERIFYPEER => $verify,
             CURLOPT_SSL_VERIFYHOST => $verify ? 2 : 0,
