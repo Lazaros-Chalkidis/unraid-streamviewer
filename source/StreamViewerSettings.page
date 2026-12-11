@@ -880,16 +880,17 @@ $lightClass   = $sv_light ? ' sv-light' : '';
     <?php foreach ([
         'emby' => ['name' => 'Emby', 'icon' => '▣', 'color' => '#52b54b', 'port' => 8096,
                    'hint' => 'Dashboard → Administration → API Keys → + New.'],
-        'tofa' => ['name' => 'Tofa', 'icon' => '◆', 'color' => '#b183ef', 'port' => 33333,
+        'tofa' => ['name' => 'Tofa', 'icon' => '◆', 'color' => '#b183ef', 'port' => 33333, 'beta' => true,
                    'hint' => 'In Tofa, go to Admin → Settings → API. Choose Read only for monitoring or Read only, can stop streams to enable stopping playback.'],
-        'silo' => ['name' => 'Silo', 'icon' => '●', 'color' => '#f0716a', 'port' => 8090,
-                   'hint' => 'In Silo, create an API key on an admin account with the admin:monitor:read and catalog:read scopes. catalog:read fills the Synopsis. Add admin:sessions:control to enable stopping playback.'],
+        'silo' => ['name' => 'Silo', 'icon' => '●', 'color' => '#f0716a', 'port' => 8090, 'beta' => true,
+                   'hint' => 'In Silo, create an API key on an admin account with the admin:monitor:read scope. Optional scopes: catalog:read to show the Synopsis, admin:sessions:control to stop playback.'],
     ] as $type => $formMeta): $serverLabel = $formMeta['name']; ?>
     <div id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>Panel" style="<?= $active_tab !== $type ? 'display:none;' : '' ?>">
 
       <div class="sv-card">
         <div class="sv-card-hd">
           <span style="color:<?= htmlspecialchars((string)$formMeta['color'], ENT_QUOTES) ?>;"><?= htmlspecialchars((string)$formMeta['icon'], ENT_QUOTES) ?></span>&nbsp;Add <?= htmlspecialchars($serverLabel, ENT_QUOTES) ?> Server
+          <?php if (!empty($formMeta['beta'])): ?><span class="sv-pill" style="margin-left:0;" title="<?= htmlspecialchars($serverLabel . ' support is in beta. ' . $serverLabel . ' has no stable release yet and its API can change.', ENT_QUOTES) ?>">Beta</span><?php endif; ?>
           <span class="sv-pill">Manual</span>
         </div>
         <div class="sv-card-bd">
@@ -982,6 +983,16 @@ $lightClass   = $sv_light ? ' sv-light' : '';
           </div>
           <div class="sv-credits-name">Lazaros Chalkidis</div>
           <div class="sv-credits-role">Author</div>
+          <div class="sv-credits-contrib">
+            <div class="sv-credits-contrib-av">
+              <img src="/plugins/streamviewer/img/jjermany.png" alt="jjermany" class="sv-credits-avatar">
+            </div>
+            <div class="sv-credits-name">
+              <a href="https://github.com/jjermany" target="_blank" rel="noopener">jjermany</a>
+            </div>
+            <div class="sv-credits-role">Contributor</div>
+            <div class="sv-credits-contrib-what">Tofa and Silo</div>
+          </div>
         </div>
 
         <div class="sv-credits-right">
@@ -989,7 +1000,7 @@ $lightClass   = $sv_light ? ' sv-light' : '';
             <span class="sv-credits-title">Stream Viewer</span>
             <span class="sv-credits-suite">part of VIEWERS Suite</span>
           </div>
-          <div class="sv-credits-desc">Real-time media stream monitor and statistics tracker for Plex, Jellyfin, Emby, Tofa and Silo.</div>
+          <div class="sv-credits-desc">Real-time media stream monitor and statistics tracker for Plex, Jellyfin and Emby, with beta support for Tofa and Silo.</div>
           <div class="sv-credits-links">
             <a href="https://github.com/Lazaros-Chalkidis" target="_blank" rel="noopener" class="sv-credits-link">
               <i class="fa fa-github"></i><span>GitHub Profile</span><i class="fa fa-external-link sv-credits-link-ext"></i>

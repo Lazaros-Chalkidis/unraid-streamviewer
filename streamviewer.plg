@@ -2,12 +2,12 @@
 <!DOCTYPE PLUGIN [
  <!ENTITY name      "streamviewer">
  <!ENTITY author    "Lazaros Chalkidis">
- <!ENTITY version   "2026.11.27">
+ <!ENTITY version   "2026.12.11">
  <!ENTITY branch    "main">
  <!ENTITY gitURL    "https://github.com/Lazaros-Chalkidis/unraid-streamviewer">
  <!ENTITY pluginURL "&gitURL;/releases/download/&version;/&name;-&version;.txz">
  <!ENTITY selfURL   "&gitURL;/raw/&branch;/&name;.plg">
- <!ENTITY md5       "a69e1d44a8d7bed1e29e49d84c52b756">
+ <!ENTITY md5       "66576a2e8829e0ea16fc322a129b730e">
  <!ENTITY launch    "Settings/StreamViewerSettings">
 ]>
 
@@ -18,12 +18,20 @@
         support="https://github.com/Lazaros-Chalkidis/unraid-streamviewer/issues">
 
 <DESCRIPTION>
-A real-time media stream monitor and statistics tracker for Plex, Jellyfin and Emby. View active streams directly from the dashboard, and track detailed watch history through a dedicated statistics page.
+A real-time media stream monitor and statistics tracker for Plex, Jellyfin and Emby, with beta support for Tofa and Silo. View active streams directly from the dashboard, and track detailed watch history through a dedicated statistics page.
 </DESCRIPTION>
 
 <CHANGES><![CDATA[
 
 # Stream Viewer
+
+## v2026.12.11
+
+### New
+- Tofa servers (beta). Add one on the new Tofa tab with its direct address and an API key. Live streams and live TV, posters, synopsis, stop stream, libraries, history and charts.
+- Silo servers (beta). Add one on the new Silo tab with its address and a scoped API key. Live streams, posters, synopsis, stop stream, libraries, history and charts.
+- Both are marked Beta because neither server has a stable release yet, so their API can change. Recently added items and finding a server that moved are not available for them.
+- Both were contributed by jjermany. Thank you.
 
 ## v2026.11.27
 

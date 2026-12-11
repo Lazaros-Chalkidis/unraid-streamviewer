@@ -29,7 +29,8 @@ badge setting removes it.
 
 Until there is a server, the tile only says "No media servers configured". The
 settings page has six tabs. They are **Settings**, **Plex**, **Jellyfin**, **Emby**,
-**Tofa** and **Silo**.
+**Tofa** and **Silo**. The last two carry a Beta mark: neither server has a
+stable release yet, so their API can change.
 
 On the Plex tab, press **Connect with Plex**. A new browser tab opens at
 plex.tv, you sign in there and allow Stream Viewer, and the servers of that
@@ -55,9 +56,10 @@ the Stop button. Paste the key, run **Test Connection**, then select **Add Serve
 
 On the Silo tab, enter a display name and a server URL such as
 http://192.168.1.10:8090. Create an API key in Silo on an admin account and give
-it the **admin:monitor:read** and **catalog:read** scopes. catalog:read lets the
-Synopsis show each title's description; without it the tile shows no synopsis.
-Add **admin:sessions:control** as well to enable the Stop button. Paste the key, run **Test Connection**, then select **Add Server**.
+it the **admin:monitor:read** scope. Two more scopes are optional.
+**catalog:read** lets the Synopsis show each title's description, and
+**admin:sessions:control** enables the Stop button. Paste the key, run
+**Test Connection**, then select **Add Server**.
 [Silo API key documentation](https://github.com/Silo-Server/silo-server/blob/main/docs/api-keys-api.md)
 
 Nothing is saved until you press **Apply**. That goes for a server you added,

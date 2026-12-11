@@ -1723,12 +1723,10 @@ final class StreamViewerEndpoint
         $handles = [];
         $tofaDetails = [];
         $results = [];
-        $now     = time();
 
         foreach ($servers as $i => $srv) {
-            $slow = @json_decode((string)@file_get_contents($this->slowFile($srv)), true);
-            if (is_array($slow) && ($slow['url'] ?? '') === $srv['url']
-                && $now - (int)($slow['at'] ?? 0) < self::SLOW_SKIP_SEC) {
+            $slow = $this->slowMark($srv);
+            if ($slow !== null) {
                 $results[$i] = ['ok' => false, 'sessions' => [], 'error' => (string)($slow['error'] ?? 'Request failed')];
                 continue;
             }
@@ -1737,7 +1735,7 @@ final class StreamViewerEndpoint
             $ch = $this->getCurlHandle($url, $hdrs, $this->verifySsl, !$isTofa && $srv['type'] !== 'silo');
             curl_multi_add_handle($mh, $ch);
             $handles[$i] = $ch;
-            if ($isTofa) {
+            if ($isTofa && $this->slowMark($srv, '_list') === null) {
                 $details = $this->getCurlHandle($srv['url'] . self::TOFA_API . self::TOFA_SESSIONS, $hdrs, $this->verifySsl, false, self::TOFA_DETAIL_TIMEOUT);
                 curl_multi_add_handle($mh, $details);
                 $tofaDetails[$i] = $details;
@@ -1757,8 +1755,11 @@ final class StreamViewerEndpoint
         $detailBodies = [];
         foreach ($tofaDetails as $i => $ch) {
             $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            if (($errno[spl_object_id($ch)] ?? -1) === CURLE_OK && $code === 200) {
+            $e    = $errno[spl_object_id($ch)] ?? -1;
+            if ($e === CURLE_OK && $code === 200) {
                 $detailBodies[$i] = curl_multi_getcontent($ch) ?: '';
+            } elseif ($e === CURLE_OPERATION_TIMEDOUT) {
+                $this->cachePut($this->slowFile($servers[$i], '_list'), (string)json_encode(['at' => time(), 'url' => $servers[$i]['url']]));
             }
             curl_multi_remove_handle($mh, $ch);
             curl_close($ch);
@@ -1819,9 +1820,16 @@ final class StreamViewerEndpoint
         return $results;
     }
 
-    private function slowFile(array $srv): string
+    private function slowFile(array $srv, string $part = ''): string
     {
-        return self::CACHE_DIR . '/slow_' . (int)($srv['id'] ?? 0) . '.json';
+        return self::CACHE_DIR . '/slow_' . (int)($srv['id'] ?? 0) . $part . '.json';
+    }
+
+    private function slowMark(array $srv, string $part = ''): ?array
+    {
+        $slow = @json_decode((string)@file_get_contents($this->slowFile($srv, $part)), true);
+        return is_array($slow) && ($slow['url'] ?? '') === $srv['url']
+            && time() - (int)($slow['at'] ?? 0) < self::SLOW_SKIP_SEC ? $slow : null;
     }
 
     private function sessionEndpoint(array $srv): array
@@ -2362,7 +2370,7 @@ final class StreamViewerEndpoint
                 'session_id'     => $id,
                 'session_key'    => $id,
                 'title'          => $title,
-                'media_type'     => $live ? 'channel' : ($media['type'] ?? (preg_match('/\bS\d+E\d+\b/i', $title) ? 'episode' : 'video')),
+                'media_type'     => $live ? 'channel' : ($this->str($media['type'] ?? '') ?: (preg_match('/\bS\d+E\d+\b/i', $title) ? 'episode' : 'video')),
                 'user'           => $this->str($entry['profile_name'] ?? $entry['username'] ?? null, 'Unknown'),
                 'device'         => $this->str($entry['device_name'] ?? $entry['device_model'] ?? null, 'Unknown'),
                 'client'         => $this->str($entry['client_name'] ?? ''),
@@ -2390,7 +2398,7 @@ final class StreamViewerEndpoint
                 'transcode_reasons'     => implode(', ', array_filter((array)$reasons, 'is_string')),
                 'thumb_url'      => preg_match('#^' . self::TOFA_UUID . '$#iD', $mediaId)
                     ? $srv['url'] . self::TOFA_API . '/artwork/' . $mediaId . '/poster' : '',
-                'summary'        => $media['overview'] ?? '',
+                'summary'        => $this->str($media['overview'] ?? ''),
             ]);
         }
 
@@ -2441,7 +2449,8 @@ final class StreamViewerEndpoint
         $cachePath = self::CACHE_DIR . '/tofa_media_' . (int)($srv['id'] ?? 0) . '.json';
         $serverKey = hash('sha256', $srv['url'] . "\0" . $srv['token']);
         $cache = json_decode((string)$this->cacheGet($cachePath, self::LIBRARY_CACHE_TTL * 1000), true);
-        $known = ($cache['server'] ?? '') === $serverKey ? ($cache['media'] ?? []) : [];
+        $known = ($cache['server'] ?? '') === $serverKey && is_array($cache['media'] ?? null)
+            ? array_filter($cache['media'], 'is_array') : [];
         $missing = array_slice(array_values(array_diff($ids, array_keys($known))), 0, 50);
         if (!$missing) return $known;
 
@@ -2471,13 +2480,16 @@ final class StreamViewerEndpoint
     private function tofaResolution(string $value): string
     {
         if (preg_match('/^(?:4k|uhd)$/i', $value)) return '4k';
-        if (preg_match('/^(?:\d+\s*[x×]\s*)?(\d{3,4})[pi]?$/iu', $value, $m)) return $this->heightToLabel((int)$m[1]);
-        return '';
+        if (!preg_match('/^(?:(\d{1,5})\s*[x×]\s*)?(\d{3,4})[pi]?$/iu', $value, $m)) return '';
+        $wide = $m[1] === '' ? '' : $this->resLabelWH((int)$m[1], 0);
+        return $wide === '4K' ? '4k' : $this->heightToLabel(max((int)$m[2], (int)$wide));
     }
 
     private function tofaVideoRange(string $value): string
     {
-        return $value === '' ? '' : $this->jfVideoRange(['VideoRange' => str_replace(['_', '-'], '', $value)]);
+        $plain = strtolower(str_replace(['_', '-'], '', $value));
+        $label = $plain === '' ? '' : $this->jfVideoRange(['VideoRange' => $plain]);
+        return $label === $plain ? $value : $label;
     }
 
     private function tofaQuality(string $resolution): string
@@ -2595,7 +2607,7 @@ final class StreamViewerEndpoint
                 'subtitle_language'     => $this->str($subtitle['language'] ?? ''),
                 'subtitle_codec'        => $this->subCodecLabel($this->str($subtitle['codec'] ?? '')),
                 'transcode_video_codec' => $transcoding ? $text('target_video_codec') : '',
-                'hw_accel'              => $transcoding && !in_array(strtolower($text('transcode_hw_accel')), ['software', 'auto'], true)
+                'hw_accel'              => $transcoding && !in_array(strtolower($text('transcode_hw_accel')), ['software', 'cpu'], true)
                     ? $this->hwName($text('transcode_hw_accel')) : '',
                 'transcode_reasons'     => implode(', ', array_map(
                     static fn(string $r): string => ucwords(str_replace('_', ' ', strtolower($r))),
@@ -2603,7 +2615,7 @@ final class StreamViewerEndpoint
                 )),
                 'thumb_url'      => (str_starts_with($poster, '/') && !str_starts_with($poster, '//'))
                     ? $srv['url'] . $poster : '',
-                'summary'        => $mediaById[$text('media_item_id')]['overview'] ?? '',
+                'summary'        => $this->str($mediaById[$text('media_item_id')]['overview'] ?? ''),
             ]);
         }
 
@@ -2618,12 +2630,12 @@ final class StreamViewerEndpoint
         $serverKey = hash('sha256', $srv['url'] . "\0" . $srv['token']);
         $cache = json_decode((string)$this->cacheGet($cachePath, self::LIBRARY_CACHE_TTL * 1000), true);
         $fresh = ($cache['server'] ?? '') === $serverKey;
-        $known = $fresh ? ($cache['media'] ?? []) : [];
+        $known = $fresh && is_array($cache['media'] ?? null) ? array_filter($cache['media'], 'is_array') : [];
         $missing = array_slice(array_values(array_diff($ids, array_keys($known))), 0, 20);
         if (!$missing) return $known;
 
         $headers = $this->mediaAuthHeaders('silo', $srv['token']);
-        $profile = $fresh ? ($cache['profile'] ?? null) : null;
+        $profile = $fresh && is_string($cache['profile'] ?? null) ? $cache['profile'] : null;
         if ($profile === null) {
             [$body, $code] = $this->httpGet($srv['url'] . self::SILO_API . '/profiles', $headers, followRedirects: false, timeout: self::SILO_DETAIL_TIMEOUT);
             $profiles = $code === 200 && is_string($body) ? (json_decode($body, true)['items'] ?? []) : [];
@@ -2631,6 +2643,7 @@ final class StreamViewerEndpoint
             $primary = array_values(array_filter($profiles, static fn($p) => !empty($p['is_primary'])));
             $profile = $this->str(($primary[0] ?? $profiles[0] ?? [])['id'] ?? '');
         }
+        if (!preg_match('#^' . self::SILO_CONTENT_ID . '$#D', $profile)) $profile = '';
 
         $media = array_intersect_key($known, array_flip($ids));
         foreach ($missing as $id) $media[$id] = [];
@@ -2667,8 +2680,11 @@ final class StreamViewerEndpoint
     private function siloTargetResolution(string $target, string $sourceClass, int $sourceHeight): string
     {
         $classHeight = $sourceClass === '4k' ? 2160 : (int)$sourceClass;
-        if (!preg_match('/(\d{3,4})[pi]?$/i', $target, $m) || $sourceHeight <= 0 || $sourceHeight >= $classHeight
-            || in_array((int)$m[1], [480, 576, 720, 1080, 1440, 2160], true)) {
+        if (!preg_match('/(\d{3,4})[pi]?$/i', $target, $m) || $sourceHeight <= 0 || $classHeight <= 0) {
+            return $this->siloResolution($target);
+        }
+        if ((int)$m[1] === $sourceHeight) return $sourceClass;
+        if ($sourceHeight >= $classHeight || in_array((int)$m[1], [480, 576, 720, 1080, 1440, 2160], true)) {
             return $this->siloResolution($target);
         }
         $height = (int)$m[1] * $classHeight / $sourceHeight;
@@ -5076,6 +5092,9 @@ final class StreamViewerEndpoint
                 }
 
                 $score = $isType ? ($onPort ? 3 : 2) : (($onPort && !$other) ? 1 : 0);
+                if ($isType && $srvType === 'silo' && preg_match('#(?:^|/)silo-server(?:[:@]|$)#', strtolower((string)($c['Image'] ?? '')))) {
+                    $score += 2;
+                }
                 if ($score > $top) {
                     $top  = $score;
                     $best = [$cId, ltrim((string)($c['Names'][0] ?? ''), '/')];

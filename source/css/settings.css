@@ -944,6 +944,31 @@
   line-height: 1.2;
   opacity: 0.85;
 }
+.sv-credits-contrib {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--sv-c-border-row);
+}
+.sv-credits-contrib-av {
+  width: 38px;
+  height: 38px;
+  margin: 0 auto;
+  border-radius: 50%;
+  border: 2px solid var(--sv-c-border-strong);
+  background: var(--sv-sec-hd-hover);
+  overflow: hidden;
+}
+.sv-credits-contrib .sv-credits-name { font-size: 11.5px !important; margin-top: 8px; }
+.sv-credits-contrib .sv-credits-name a,
+.sv-credits-contrib .sv-credits-name a:visited { color: inherit; text-decoration: none; }
+.sv-credits-contrib .sv-credits-name a:hover { color: var(--sv-accent); }
+.sv-credits-contrib .sv-credits-role { color: var(--sv-c-text-muted); }
+.sv-credits-contrib-what {
+  font-size: 9.5px;
+  color: var(--sv-c-text-muted);
+  margin-top: 3px;
+  line-height: 1.2;
+}
 
 .sv-credits-right {
   padding: 20px 22px;

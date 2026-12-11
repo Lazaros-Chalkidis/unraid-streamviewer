@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Plugin>
   <Name>Stream Viewer</Name>
-  <Overview><![CDATA[A real-time media stream monitor and statistics tracker for Plex, Jellyfin, Emby, Tofa and Silo. View active streams directly from the dashboard, and track detailed watch history through a dedicated statistics page.]]></Overview>
+  <Overview><![CDATA[A real-time media stream monitor and statistics tracker for Plex, Jellyfin and Emby, with beta support for Tofa and Silo. View active streams directly from the dashboard, and track detailed watch history through a dedicated statistics page.]]></Overview>
   <PluginURL>https://raw.githubusercontent.com/Lazaros-Chalkidis/unraid-streamviewer/main/streamviewer.plg</PluginURL>
   <PluginAuthor>Lazaros Chalkidis</PluginAuthor>
   <Support>https://github.com/Lazaros-Chalkidis/unraid-streamviewer/issues</Support>
