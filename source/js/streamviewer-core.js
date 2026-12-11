@@ -300,7 +300,7 @@ function renderRow(s) {
         : '<i class="fa fa-play sv-stream__state-icon sv-stream__state-icon--playing" title="Playing" aria-hidden="true"></i>';
 
     var killHtml = '';
-    if (cfg.allowKill) {
+    if (cfg.allowKill && s.can_stop !== false) {
         killHtml = '<button class="sv-kill-btn"'
             + ' data-session-id="'       + esc(s.session_id         || '') + '"'
             + ' data-session-key="'      + esc(s.session_key        || '') + '"'
@@ -332,7 +332,7 @@ function renderRow(s) {
             resSuffix = '<span class="sv-stream__transcode-res">' + esc(s.resolution_label) + '</span>';
         }
         var speedSuffix = '';
-        if (!isPaused && ptm.bar === 'trans' && s.server_type === 'plex') {
+        if (!isPaused && ptm.bar === 'trans' && (s.server_type === 'plex' || s.server_type === 'tofa')) {
             var speedVal = (s.transcode_speed > 0) ? s.transcode_speed.toFixed(1) + 'x' : '';
             speedSuffix = '<span class="sv-stream__transcode-speed">' + esc(speedVal) + '</span>';
         }
