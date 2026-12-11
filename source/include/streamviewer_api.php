@@ -15,11 +15,15 @@ final class StreamViewerEndpoint
     private const PLUGIN_NAME          = 'streamviewer';
     private const CFG_FILE             = '/boot/config/plugins/streamviewer/streamviewer.cfg';
     private const MAX_SERVERS          = 10;
-    private const VALID_TYPES          = ['plex', 'jellyfin', 'emby', 'tofa'];
+    private const VALID_TYPES          = ['plex', 'jellyfin', 'emby', 'tofa', 'silo'];
     private const TOFA_API             = '/api/v1';
     private const TOFA_NOW_PLAYING     = '/system/activity/now-playing';
     private const TOFA_SESSIONS        = '/system/playback/sessions';
     private const TOFA_UUID            = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
+    private const SILO_API             = '/api/v2';
+    private const SILO_SESSION_ID      = '[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}';
+    private const SILO_CONTENT_ID      = '[A-Za-z0-9_][A-Za-z0-9._:-]{0,255}';
+    private const SILO_POSTER_PATH     = '#^api/v2/(?:artwork|item-posters)(?:/[A-Za-z0-9_~%-][A-Za-z0-9._~%-]*)+(?:\?[^\s\#]*)?$#D';
 
     private const PLEX_CLIENT_ID       = 'stream-viewer-unraid';
     private const PLEX_PRODUCT         = 'Stream Viewer for Unraid';
@@ -35,6 +39,7 @@ final class StreamViewerEndpoint
     private const HTTP_TIMEOUT         = 7;
     private const HTTP_CONNECT_TIMEOUT = 4;
     private const TOFA_DETAIL_TIMEOUT  = 2;
+    private const SILO_DETAIL_TIMEOUT  = 2;
     private const THUMB_MAX_BYTES      = 5 * 1024 * 1024;
 
     private const REDISCOVER_AFTER     = 3;
@@ -207,7 +212,7 @@ final class StreamViewerEndpoint
 
     private function mediaAuthHeaders(string $type, string $token): array
     {
-        if ($type === 'tofa') {
+        if ($type === 'tofa' || $type === 'silo') {
             return ['Authorization' => 'Bearer ' . $token, 'Accept' => 'application/json'];
         }
         if ($type === 'emby') {
@@ -1729,7 +1734,7 @@ final class StreamViewerEndpoint
             }
             [$url, $hdrs] = $this->sessionEndpoint($srv);
             $isTofa = $srv['type'] === 'tofa';
-            $ch = $this->getCurlHandle($url, $hdrs, $this->verifySsl, !$isTofa);
+            $ch = $this->getCurlHandle($url, $hdrs, $this->verifySsl, !$isTofa && $srv['type'] !== 'silo');
             curl_multi_add_handle($mh, $ch);
             $handles[$i] = $ch;
             if ($isTofa) {
@@ -1785,6 +1790,10 @@ final class StreamViewerEndpoint
                 $results[$i] = ['ok' => false, 'sessions' => [], 'error' => 'API key cannot read Tofa playback activity'];
                 continue;
             }
+            if ($srv['type'] === 'silo' && $err === null && in_array($code, [403, 503], true)) {
+                $results[$i] = ['ok' => false, 'sessions' => [], 'error' => $this->siloHttpError($code, 'sessions')];
+                continue;
+            }
 
             $results[$i] = ['ok' => false, 'sessions' => [], 'error' => $err ?? "HTTP {$code}"];
             if ($err !== null && $took >= self::SLOW_AFTER_SEC) {
@@ -1826,6 +1835,10 @@ final class StreamViewerEndpoint
                 $srv['url'] . self::TOFA_API . self::TOFA_NOW_PLAYING,
                 $this->mediaAuthHeaders('tofa', $srv['token']),
             ],
+            'silo' => [
+                $srv['url'] . self::SILO_API . '/admin/sessions?limit=200',
+                $this->mediaAuthHeaders('silo', $srv['token']),
+            ],
             default => [
                 $srv['url'] . '/Sessions?ActiveWithinSeconds=960',
                 $this->mediaAuthHeaders($srv['type'], $srv['token']),
@@ -1841,6 +1854,7 @@ final class StreamViewerEndpoint
                 'jellyfin' => $this->parseJellyfinBody($srv, $body),
                 'emby'     => $this->parseEmbyBody($srv, $body),
                 'tofa'     => $this->parseTofaBody($srv, $body, $details),
+                'silo'     => $this->parseSiloBody($srv, $body),
                 default    => ['ok' => false, 'sessions' => [], 'error' => 'Unknown type'],
             };
         } catch (\Throwable $e) {
@@ -1854,6 +1868,7 @@ final class StreamViewerEndpoint
             'plex'             => $this->fetchPlexSessions($srv),
             'jellyfin', 'emby' => $this->fetchJellyfinSessions($srv),
             'tofa'             => $this->fetchTofaSessions($srv),
+            'silo'             => $this->fetchSiloSessions($srv),
             default            => ['ok' => false, 'sessions' => [], 'error' => 'Unknown server type'],
         };
     }
@@ -2470,6 +2485,198 @@ final class StreamViewerEndpoint
         return $resolution === '4k' ? '4K' : ($resolution === '' ? '' : $resolution . 'p');
     }
 
+    private function fetchSiloSessions(array $srv): array
+    {
+        [$url, $headers] = $this->sessionEndpoint($srv);
+        [$body, $code, $error] = $this->httpGet($url, $headers, followRedirects: false);
+        if ($code !== 200 || $body === null) {
+            return ['ok' => false, 'sessions' => [], 'error' => $error ?? $this->siloHttpError($code, 'sessions')];
+        }
+        return $this->parseSessions($srv, $body);
+    }
+
+    private function siloHttpError(int $code, string $op): string
+    {
+        $messages = [
+            'sessions' => [
+                401 => 'Invalid API key',
+                403 => 'API key cannot read Silo playback sessions',
+                503 => 'Silo playback sessions unavailable',
+            ],
+            'test' => [
+                401 => 'Authentication failed - check your Silo API key',
+                403 => 'API key needs the admin:monitor:read scope, on an admin account',
+                404 => 'Silo API not found - check the server URL',
+                503 => 'Silo playback sessions unavailable',
+            ],
+            'stop' => [
+                403 => 'Use a Silo API key with the admin:sessions:control scope to stop streams',
+                404 => 'The Silo stream has already ended',
+                409 => 'Silo could not stop the stream yet; try again',
+                503 => 'Silo could not stop the stream yet; try again',
+            ],
+        ];
+        return $messages[$op][$code] ?? "HTTP {$code}";
+    }
+
+    private function parseSiloBody(array $srv, string $body): array
+    {
+        $data = json_decode($body, true);
+        if (!is_array($data) || !is_array($data['items'] ?? null)) {
+            return ['ok' => false, 'sessions' => [], 'error' => 'Invalid Silo sessions response'];
+        }
+
+        $mediaById = $this->siloMediaInfo($srv, array_column(array_filter($data['items'], 'is_array'), 'media_item_id'));
+        $sessions = [];
+        foreach ($data['items'] as $entry) {
+            if (!is_array($entry)) continue;
+            $id = $this->str($entry['session_id'] ?? '');
+            if ($id === '') continue;
+            $text = function (string ...$keys) use ($entry): string {
+                foreach ($keys as $key) {
+                    $value = $this->str($entry[$key] ?? '');
+                    if ($value !== '') return $value;
+                }
+                return '';
+            };
+
+            $type = $text('media_type');
+            $playType = match ($text('effective_play_method', 'play_method')) {
+                'transcode' => 'transcode',
+                'remux', 'direct_stream' => 'direct_stream',
+                default => 'direct_play',
+            };
+            $transcoding = $playType === 'transcode';
+            $state = !empty($entry['is_paused']) ? 'paused' : 'playing';
+            $source = $this->siloResolution($text('source_video_resolution'));
+            $target = $transcoding
+                ? $this->siloTargetResolution($text('target_resolution'), $source, $this->int($entry['source_video_height'] ?? 0))
+                : '';
+            $resolution = $target ?: $source;
+            $bitrate = $this->int($entry['stream_bitrate_kbps'] ?? $entry['target_bitrate_kbps'] ?? $entry['source_bitrate_kbps'] ?? 0);
+            $client = $text('client_name');
+            $version = $text('client_version');
+            $subtitle = is_array($entry['subtitle'] ?? null) ? $entry['subtitle'] : [];
+            $poster = $text('poster_url');
+
+            $sessions[$id] = $this->normalizeSession([
+                'server_name'    => $srv['name'],
+                'server_id'      => $srv['id'] ?? 0,
+                'server_type'    => 'silo',
+                'session_id'     => $id,
+                'session_key'    => $id,
+                'title'          => $this->buildTitle([
+                    'type'             => $type === 'episode' ? 'episode' : 'video',
+                    'title'            => $text('media_title'),
+                    'grandparentTitle' => $text('series_title'),
+                    'parentIndex'      => $entry['season_number'] ?? 0,
+                    'index'            => $entry['episode_number'] ?? 0,
+                ]) ?: 'Unknown',
+                'media_type'     => in_array($type, ['episode', 'movie'], true) ? $type : 'video',
+                'user'           => $text('profile_name', 'username') ?: 'Unknown',
+                'device'         => $text('client_label', 'client_name') ?: 'Unknown',
+                'client'         => $client !== '' && $version !== '' ? $client . ' ' . $version : $client,
+                'platform'       => $text('device_platform'),
+                'ip_address'     => $text('client_ip'),
+                'state'          => $state,
+                'play_type'      => $playType,
+                'duration_ms'    => (int)round($this->float($entry['file_duration'] ?? 0) * 1000),
+                'progress_ms'    => (int)round($this->float($entry['position_seconds'] ?? 0) * 1000),
+                'quality'        => $source ?: $resolution,
+                'stream_resolution' => $resolution,
+                'resolution_label'  => ($source !== '' && $target !== '' && $source !== $target)
+                    ? $this->tofaQuality($source) . '→' . $this->tofaQuality($target) : '',
+                'bitrate'        => $bitrate,
+                'bandwidth_kbps' => $state === 'paused' ? 0 : $bitrate,
+                'video_codec'    => $text('source_video_codec'),
+                'audio_codec'    => !empty($entry['transcode_audio'])
+                    ? $text('target_audio_codec', 'source_audio_codec') : $text('source_audio_codec'),
+                'audio_channels' => $this->int($entry['target_audio_channels'] ?? $entry['source_audio_channels'] ?? 0),
+                'subtitle_language'     => $this->str($subtitle['language'] ?? ''),
+                'subtitle_codec'        => $this->subCodecLabel($this->str($subtitle['codec'] ?? '')),
+                'transcode_video_codec' => $transcoding ? $text('target_video_codec') : '',
+                'hw_accel'              => $transcoding && !in_array(strtolower($text('transcode_hw_accel')), ['software', 'auto'], true)
+                    ? $this->hwName($text('transcode_hw_accel')) : '',
+                'transcode_reasons'     => implode(', ', array_map(
+                    static fn(string $r): string => ucwords(str_replace('_', ' ', strtolower($r))),
+                    array_filter((array)($entry['adaptation_reasons'] ?? []), static fn($r) => is_string($r) && $r !== '')
+                )),
+                'thumb_url'      => (str_starts_with($poster, '/') && !str_starts_with($poster, '//'))
+                    ? $srv['url'] . $poster : '',
+                'summary'        => $mediaById[$text('media_item_id')]['overview'] ?? '',
+            ]);
+        }
+
+        return ['ok' => true, 'sessions' => array_values($sessions)];
+    }
+
+    private function siloMediaInfo(array $srv, array $ids): array
+    {
+        $ids = array_unique(array_filter($ids, static fn($id) => is_string($id) && preg_match('#^' . self::SILO_CONTENT_ID . '$#D', $id)));
+        if (!$ids || !function_exists('curl_multi_init')) return [];
+        $cachePath = self::CACHE_DIR . '/silo_media_' . (int)($srv['id'] ?? 0) . '.json';
+        $serverKey = hash('sha256', $srv['url'] . "\0" . $srv['token']);
+        $cache = json_decode((string)$this->cacheGet($cachePath, self::LIBRARY_CACHE_TTL * 1000), true);
+        $fresh = ($cache['server'] ?? '') === $serverKey;
+        $known = $fresh ? ($cache['media'] ?? []) : [];
+        $missing = array_slice(array_values(array_diff($ids, array_keys($known))), 0, 20);
+        if (!$missing) return $known;
+
+        $headers = $this->mediaAuthHeaders('silo', $srv['token']);
+        $profile = $fresh ? ($cache['profile'] ?? null) : null;
+        if ($profile === null) {
+            [$body, $code] = $this->httpGet($srv['url'] . self::SILO_API . '/profiles', $headers, followRedirects: false, timeout: self::SILO_DETAIL_TIMEOUT);
+            $profiles = $code === 200 && is_string($body) ? (json_decode($body, true)['items'] ?? []) : [];
+            $profiles = array_values(array_filter(is_array($profiles) ? $profiles : [], 'is_array'));
+            $primary = array_values(array_filter($profiles, static fn($p) => !empty($p['is_primary'])));
+            $profile = $this->str(($primary[0] ?? $profiles[0] ?? [])['id'] ?? '');
+        }
+
+        $media = array_intersect_key($known, array_flip($ids));
+        foreach ($missing as $id) $media[$id] = [];
+        if ($profile !== '') {
+            $headers['X-Profile-Id'] = $profile;
+            $mh = curl_multi_init();
+            $handles = [];
+            foreach ($missing as $id) {
+                $ch = $this->getCurlHandle($srv['url'] . self::SILO_API . '/catalog/items/' . $id, $headers, $this->verifySsl, false, self::SILO_DETAIL_TIMEOUT);
+                curl_multi_add_handle($mh, $ch);
+                $handles[$id] = $ch;
+            }
+            do {
+                $status = curl_multi_exec($mh, $active);
+                if ($active) curl_multi_select($mh, 0.1);
+            } while ($active && $status === CURLM_OK);
+            foreach ($handles as $id => $ch) {
+                $item = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE) === 200 ? json_decode((string)curl_multi_getcontent($ch), true) : null;
+                if (is_array($item)) $media[$id] = ['overview' => $this->str($item['overview'] ?? '')];
+                curl_multi_remove_handle($mh, $ch);
+                curl_close($ch);
+            }
+            curl_multi_close($mh);
+        }
+        $this->cachePut($cachePath, (string)json_encode(['server' => $serverKey, 'profile' => $profile, 'media' => $media]));
+        return $media;
+    }
+
+    private function siloResolution(string $value): string
+    {
+        return $this->tofaResolution($value);
+    }
+
+    private function siloTargetResolution(string $target, string $sourceClass, int $sourceHeight): string
+    {
+        $classHeight = $sourceClass === '4k' ? 2160 : (int)$sourceClass;
+        if (!preg_match('/(\d{3,4})[pi]?$/i', $target, $m) || $sourceHeight <= 0 || $sourceHeight >= $classHeight
+            || in_array((int)$m[1], [480, 576, 720, 1080, 1440, 2160], true)) {
+            return $this->siloResolution($target);
+        }
+        $height = (int)$m[1] * $classHeight / $sourceHeight;
+        $classes = ['480' => 480, '576' => 576, '720' => 720, '1080' => 1080, '1440' => 1440, '4k' => 2160];
+        uasort($classes, static fn($a, $b) => abs($a - $height) <=> abs($b - $height));
+        return (string)array_key_first($classes);
+    }
+
     private function buildTitle(array $item): string
     {
         $type  = strtolower($this->str($item['type']  ?? null, 'video'));
@@ -2577,6 +2784,7 @@ final class StreamViewerEndpoint
         $allowed  = false;
         $authHead = [];
         $tofaArtwork = false;
+        $siloPoster = false;
         foreach ($this->getEnabledServers($this->loadCfg()) as $srv) {
             $base = $srv['url'] . '/';
             if (strncmp($url, $base, strlen($base)) !== 0) continue;
@@ -2584,6 +2792,9 @@ final class StreamViewerEndpoint
             if ($srv['type'] === 'plex') {
                 if (strncmp($rest, 'photo/:/transcode?', 18) !== 0) continue;
                 $authHead[] = 'X-Plex-Token: ' . $srv['token'];
+            } elseif ($srv['type'] === 'silo') {
+                if (!preg_match(self::SILO_POSTER_PATH, $rest)) continue;
+                $siloPoster = true;
             } else {
                 $tofa = $srv['type'] === 'tofa';
                 $pattern = $tofa
@@ -2634,6 +2845,14 @@ final class StreamViewerEndpoint
                 $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
             }
         }
+        if ($siloPoster && $status >= 300 && $status < 400) {
+            $target = (string)curl_getinfo($ch, CURLINFO_REDIRECT_URL);
+            if ($this->isSiloPosterRedirect($url, $target)) {
+                curl_setopt($ch, CURLOPT_URL, $target);
+                $body = curl_exec($ch);
+                $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            }
+        }
         curl_close($ch);
 
         $mime = (is_string($body) && $status >= 200 && $status < 300) ? self::imageMime($body) : null;
@@ -2646,6 +2865,21 @@ final class StreamViewerEndpoint
         header('X-Content-Type-Options: nosniff');
         echo $body;
         exit;
+    }
+
+    private function isSiloPosterRedirect(string $from, string $to): bool
+    {
+        $base = parse_url($from);
+        $target = parse_url($to);
+        if (!$base || !$target || isset($target['user']) || isset($target['pass']) || isset($target['fragment'])) return false;
+        foreach (['scheme', 'host', 'port'] as $part) {
+            if (($target[$part] ?? null) !== ($base[$part] ?? null)) return false;
+        }
+        $prefix = (string)preg_replace('#/api/v2/(?:artwork|item-posters)/.*$#D', '', $base['path'] ?? '');
+        $path = $target['path'] ?? '';
+        if (!str_starts_with($path, $prefix . '/')) return false;
+        $relative = substr($path, strlen($prefix) + 1) . (isset($target['query']) ? '?' . $target['query'] : '');
+        return (bool)preg_match(self::SILO_POSTER_PATH, $relative);
     }
 
     private function isTofaArtworkRedirect(string $from, string $to): bool
@@ -2735,6 +2969,17 @@ final class StreamViewerEndpoint
                 404 => 'Tofa playback endpoint unavailable - check the server URL and version',
                 default => "HTTP {$httpCode}",
             };
+            $this->json($error === null
+                ? ['ok' => true, 'server' => $name, 'type' => $type, 'http' => $httpCode]
+                : ['ok' => false, 'server' => $name, 'error' => $error]);
+        }
+
+        if ($type === 'silo') {
+            $headers = $this->mediaAuthHeaders('silo', $token);
+            [$body, $httpCode, $err] = $this->httpGet($url . self::SILO_API . '/admin/sessions?limit=1', $headers, followRedirects: false);
+            $error = $err ?? ($httpCode === 200
+                ? (is_array(json_decode((string)$body, true)['items'] ?? null) ? null : 'Invalid Silo sessions response')
+                : $this->siloHttpError($httpCode, 'test'));
             $this->json($error === null
                 ? ['ok' => true, 'server' => $name, 'type' => $type, 'http' => $httpCode]
                 : ['ok' => false, 'server' => $name, 'error' => $error]);
@@ -4154,6 +4399,7 @@ final class StreamViewerEndpoint
             'jellyfin' => $this->fetchJfLibraries($srv),
             'emby'     => $this->fetchJfLibraries($srv),
             'tofa'     => $this->fetchTofaLibraries($srv),
+            'silo'     => $this->fetchSiloLibraries($srv),
             default    => null,
         };
     }
@@ -4188,6 +4434,33 @@ final class StreamViewerEndpoint
                 },
                 'total_items'   => $this->int($item['stats']['item_count'] ?? 0),
                 'episode_count' => $this->int($item['stats']['episode_count'] ?? 0),
+            ];
+        }
+        return $libraries;
+    }
+
+    private function fetchSiloLibraries(array $srv): ?array
+    {
+        $url = $srv['url'] . self::SILO_API . '/admin/insights/library';
+        [$body, $code] = $this->httpGet($url, $this->mediaAuthHeaders('silo', $srv['token']), followRedirects: false);
+        return $code === 200 && $body !== null ? $this->parseSiloLibraries($body) : null;
+    }
+
+    private function parseSiloLibraries(string $body): ?array
+    {
+        $rows = json_decode($body, true)['libraries'] ?? null;
+        if (!is_array($rows)) return null;
+
+        $libraries = [];
+        foreach ($rows as $item) {
+            $id = $this->str($item['library_id'] ?? '');
+            if ($id === '') continue;
+            $libraries[] = [
+                'id'            => $id,
+                'name'          => $this->str($item['name'] ?? ''),
+                'type'          => 'other',
+                'total_items'   => $this->int($item['titles'] ?? 0),
+                'episode_count' => 0,
             ];
         }
         return $libraries;
@@ -4477,6 +4750,7 @@ final class StreamViewerEndpoint
             'plex'             => $this->killPlexSession($url, $token, $sessionKey, $plexUuid, $reason),
             'jellyfin', 'emby' => $this->killJfSession($type, $url, $token, $sessionId, $reason),
             'tofa'             => $this->killTofaSession($url, $token, $sessionId, $reason),
+            'silo'             => $this->killSiloSession($url, $token, $sessionId, $reason),
             default            => ['ok' => false, 'error' => 'Unsupported'],
         };
         $this->json($result);
@@ -4495,6 +4769,17 @@ final class StreamViewerEndpoint
             404 => 'The Tofa stream has already ended or cannot be stopped',
             default => "HTTP {$code}",
         }];
+    }
+
+    private function killSiloSession(string $url, string $token, string $sessionId, string $reason): array
+    {
+        if (!preg_match('#^' . self::SILO_SESSION_ID . '$#D', $sessionId)) return ['ok' => false, 'error' => 'Invalid Silo session ID'];
+        $url .= self::SILO_API . '/admin/sessions/' . rawurlencode($sessionId) . '/terminate';
+        $body = json_encode(['reason' => $reason], JSON_INVALID_UTF8_SUBSTITUTE);
+        [, $code, $error] = $this->httpSendJson($url, $body, $this->mediaAuthHeaders('silo', $token));
+        if ($error !== null) return ['ok' => false, 'error' => $error];
+        if ($code >= 200 && $code < 300) return ['ok' => true];
+        return ['ok' => false, 'error' => $this->siloHttpError($code, 'stop')];
     }
 
     private function killPlexSession(string $url, string $token, string $sessionKey, string $sessionUuid, string $reason): array

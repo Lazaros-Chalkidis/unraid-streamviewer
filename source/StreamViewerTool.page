@@ -22,7 +22,7 @@ $statsEnabled = (($cfg['STATS_ENABLED'] ?? '0') === '1');
 $svt_geo_off  = (($cfg['STATS_GEO_LOOKUP'] ?? '0') === '1') ? '' : 'Lookup is off. Turn on Viewer locations in Settings.';
 
 $svt_active_types = StreamViewerEndpoint::activeServerTypes();
-$svt_type_labels  = ['plex' => 'Plex', 'jellyfin' => 'Jellyfin', 'emby' => 'Emby', 'tofa' => 'Tofa'];
+$svt_type_labels  = ['plex' => 'Plex', 'jellyfin' => 'Jellyfin', 'emby' => 'Emby', 'tofa' => 'Tofa', 'silo' => 'Silo'];
 
 $svt_light    = StreamViewerEndpoint::lightTheme();
 $lightClass   = $svt_light ? ' svt-light' : '';
