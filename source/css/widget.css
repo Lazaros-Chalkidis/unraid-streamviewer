@@ -27,6 +27,9 @@
   --sv-c-bg-hover:      rgba(255,255,255,.07);
   --sv-c-bg-subtle:     rgba(255,255,255,.04);
   --sv-c-bg-faint:      rgba(255,255,255,.025);
+  --sv-c-pop-bg:        #1c1c1c;
+  --sv-c-pop-shadow:    0 8px 40px rgba(0,0,0,.65);
+  --sv-c-flash:         rgba(72,109,186,.9);
 }
 
 .sv-light {
@@ -40,6 +43,8 @@
   --sv-c-bg-hover:      rgba(0,0,0,.05);
   --sv-c-bg-subtle:     rgba(0,0,0,.04);
   --sv-c-bg-faint:      rgba(0,0,0,.02);
+  --sv-c-pop-bg:        #fff;
+  --sv-c-pop-shadow:    0 8px 32px rgba(0,0,0,.22);
 }
 
 .sv-body button,
@@ -524,7 +529,8 @@
 .sv-dtag--hw     { background: rgba(82,181,74,.1); color: #52b54b; border-color: rgba(82,181,74,.25); }
 .sv-dtag--reason { background: rgba(244,125,66,.08); color: rgba(244,125,66,.8); border-color: rgba(244,125,66,.2); font-weight: 500; }
 
-.sv-kill-btn {
+.sv-kill-btn,
+.Theme--sidebar .sv-kill-btn {
   display: inline-flex; align-items: center; justify-content: center;
   width: auto !important; height: auto !important;
   min-width: 0 !important; max-width: none !important;
@@ -540,6 +546,7 @@
   transition: background .15s, color .15s;
 }
 .sv-kill-btn:hover { background: rgba(226,75,74,.12); color: #e24b4a; }
+.Theme--sidebar .sv-kill-btn:hover { background: rgba(226,75,74,.12) !important; color: #e24b4a; }
 .sv-kill-btn:disabled { opacity: .4; cursor: not-allowed; }
 
 .sv-loading {
@@ -886,3 +893,96 @@
   .sv-stream__chart-row .sv-chart { height: 29px; }
   .sv-stream__chart-row .sv-chart__yaxis { min-width: 18px; font-size: 7px; }
 }
+
+#db-streamviewer.sv-flash {
+  outline: 2px solid var(--sv-c-flash);
+  outline-offset: 2px;
+  animation: sv-tile-flash 1.2s ease-out forwards;
+}
+@keyframes sv-tile-flash {
+  to { outline-color: transparent; }
+}
+
+.sv-pop {
+  position: fixed; z-index: 9990;
+  width: 460px;
+  display: flex; flex-direction: column;
+  box-sizing: border-box;
+  overflow: hidden;
+  container-type: inline-size;
+  background: var(--sv-c-pop-bg);
+  color: var(--sv-c-text);
+  border: 1px solid var(--sv-c-border);
+  border-radius: 8px;
+  box-shadow: var(--sv-c-pop-shadow);
+  font-size: 12px; line-height: 1.4;
+  text-align: left;
+  outline: none;
+}
+
+.sv-pop__head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--sv-c-border);
+}
+.sv-pop__icon  { width: 22px; height: 22px; object-fit: contain; flex: none; }
+.sv-pop__title { font-size: 13px; font-weight: 600; color: var(--sv-c-text); white-space: nowrap; }
+
+.sv-pop__ctl { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.sv-pop__ctl a {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px;
+  border-radius: 6px;
+  color: var(--sv-c-text-mid);
+  text-decoration: none;
+}
+.sv-pop__ctl a:hover { background: var(--sv-c-bg-hover); color: var(--sv-c-text); }
+.sv-pop__ctl i { font-size: 13px; margin: 0; color: inherit; }
+
+.sv-pop__stats {
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  border-bottom: 1px solid var(--sv-c-border);
+  background: var(--sv-c-bg-faint);
+}
+.sv-pop__stat {
+  padding: 8px 6px;
+  min-width: 0;
+  text-align: center;
+  border-left: 1px solid var(--sv-c-border-subtle);
+}
+.sv-pop__stat:first-child { border-left: 0; }
+.sv-pop__stat b {
+  display: block;
+  font-size: 13px; font-weight: 600;
+  color: var(--sv-c-text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sv-pop__stat span {
+  display: block;
+  margin-top: 2px;
+  font-size: 9.5px; letter-spacing: .4px; text-transform: uppercase;
+  color: var(--sv-c-text-muted);
+}
+
+.sv-pop__body { overflow-x: hidden; overflow-y: auto; padding: 8px 10px 6px; }
+.sv-pop .sv-streams,
+.sv-pop .sv-footer  { flex-shrink: 0; }
+.sv-pop .sv-streams { overflow: visible; }
+.sv-pop .sv-docker-stat--bw { display: none; }
+
+.sv-pop__links {
+  display: flex; gap: 8px;
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--sv-c-border);
+}
+.sv-pop__links a {
+  flex: 1;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 28px;
+  border: 1px solid var(--sv-c-border-strong);
+  border-radius: 6px;
+  color: var(--sv-c-text-mid);
+  font-size: 11.5px;
+  text-decoration: none;
+}
+.sv-pop__links a:hover { background: var(--sv-c-bg-hover); color: var(--sv-c-text); }

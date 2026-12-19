@@ -16,26 +16,7 @@ $asset_ver = StreamViewerEndpoint::assetVer();
 
 $sv_light     = StreamViewerEndpoint::lightTheme();
 
-$tile_config = [
-    'svToken'           => StreamViewerEndpoint::generateNonce(),
-    'refreshEnabled'    => ($cfg['REFRESH_ENABLED']      ?? '1') === '1',
-    'refreshInterval'   => max(5, (int)($cfg['REFRESH_INTERVAL'] ?? 30)) * 1000,
-    'maxStreams'        => (int)($cfg['WIDGET_MAX_STREAMS'] ?? 10),
-    'showDevice'        => ($cfg['WIDGET_SHOW_DEVICE']    ?? '1') === '1',
-    'showIp'            => ($cfg['WIDGET_SHOW_IP']        ?? '1') === '1',
-    'showProgress'      => ($cfg['WIDGET_SHOW_PROGRESS']  ?? '1') === '1',
-    'showQuality'       => ($cfg['WIDGET_SHOW_QUALITY']   ?? '1') === '1',
-    'showTranscode'     => ($cfg['WIDGET_SHOW_TRANSCODE'] ?? '1') === '1',
-    'showDetails'       => ($cfg['WIDGET_SHOW_DETAILS']   ?? '1') === '1',
-    'showSummary'       => ($cfg['WIDGET_SHOW_SUMMARY']  ?? '1') === '1',
-    'summaryOpen'       => ($cfg['WIDGET_SUMMARY_OPEN']  ?? '0') === '1',
-    'showDocker'        => ($cfg['WIDGET_SHOW_DOCKER']   ?? '1') === '1',
-    'showChart'         => ($cfg['WIDGET_SHOW_CHART']    ?? '1') === '1',
-    'bwCapacityKbps'    => max(1, (int)($cfg['WIDGET_BW_CAPACITY'] ?? 1000)) * 1000,
-    'noServersConfigured' => !StreamViewerEndpoint::hasServers($cfg),
-    'allowKill'         => ($cfg['TOOL_ALLOW_KILL'] ?? '0') === '1',
-    'badgeTheme'        => (string)($cfg['BADGE_THEME'] ?? 'default'),
-];
+$tile_config = StreamViewerEndpoint::tileConfig($cfg);
 
 $tile_config_json = json_encode($tile_config, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG);
 

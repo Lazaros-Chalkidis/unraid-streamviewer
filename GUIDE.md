@@ -19,9 +19,14 @@ view, **Active Stream/s**, is the tab at the right end of its tab bar.
 servers are added and everything else is switched on or off.
 
 While something is playing, a play icon with the number of streams sits in the
-top bar of the webGUI. Click it for the statistics page. It is checked less
-often than the tile, so it can show up or go a minute late. The Header stream
-badge setting removes it.
+top bar of the webGUI. Click it and a popup opens on the page you are on: the
+streams, how many users, transcodes and remote viewers there are, the total
+bandwidth, and buttons to Active Stream/s and the statistics page. X, Esc or a
+click outside closes it. On the Dashboard the click takes you to the tile, and
+on the statistics page to Active Stream/s. The icon is checked less often than
+the tile, so it can show up or go a minute late. The Header stream badge
+setting removes it. Header icon popup turns the popup off, and the click then
+opens the statistics page.
 
 ![The top bar icon and Tools, Viewers Suite, Stream Viewer](mockups/01-where-it-lives.svg)
 
@@ -123,6 +128,10 @@ name the hardware. Jellyfin, Emby, Tofa and Silo show transcode reasons. Jellyfi
 Emby also show how much of the file is converted so far (Buffer). Plex and Tofa
 show speed on the play type badge. 2.4x means the server converts 2.4 times faster than it
 plays, and a figure that stays under 1.0x means the server cannot keep up.
+
+For Jellyfin and Emby the audio and subtitle boxes are the tracks the player
+reports as in use. When a player does not report its choice, they are the
+first audio track and the first subtitle of the file.
 
 **BW** is the bandwidth of that one stream, with a small chart. The chart
 starts when you open the page. It is not history. **Synopsis** opens the cover

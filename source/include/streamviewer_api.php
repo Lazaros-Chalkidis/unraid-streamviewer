@@ -63,6 +63,28 @@ final class StreamViewerEndpoint
     private const JF_CLIENT_VERSION    = '1.0';
     private const DL_DEDUP_SEC         = 600;
     private const DL_ACTIVITY_LIMIT    = 200;
+    private const LANG_NAMES           = [
+        'afr' => 'Afrikaans',   'alb' => 'Albanian',    'sqi' => 'Albanian',    'amh' => 'Amharic',     'ara' => 'Arabic',
+        'arm' => 'Armenian',    'hye' => 'Armenian',    'aze' => 'Azerbaijani', 'baq' => 'Basque',      'eus' => 'Basque',
+        'bel' => 'Belarusian',  'ben' => 'Bengali',     'bos' => 'Bosnian',     'bul' => 'Bulgarian',   'bur' => 'Burmese',
+        'mya' => 'Burmese',     'yue' => 'Cantonese',   'cat' => 'Catalan',     'chi' => 'Chinese',     'zho' => 'Chinese',
+        'hrv' => 'Croatian',    'ces' => 'Czech',       'cze' => 'Czech',       'dan' => 'Danish',      'dut' => 'Dutch',
+        'nld' => 'Dutch',       'eng' => 'English',     'est' => 'Estonian',    'fil' => 'Filipino',    'fin' => 'Finnish',
+        'fra' => 'French',      'fre' => 'French',      'glg' => 'Galician',    'geo' => 'Georgian',    'kat' => 'Georgian',
+        'deu' => 'German',      'ger' => 'German',      'ell' => 'Greek',       'gre' => 'Greek',       'guj' => 'Gujarati',
+        'heb' => 'Hebrew',      'hin' => 'Hindi',       'hun' => 'Hungarian',   'ice' => 'Icelandic',   'isl' => 'Icelandic',
+        'ind' => 'Indonesian',  'gle' => 'Irish',       'ita' => 'Italian',     'jpn' => 'Japanese',    'kan' => 'Kannada',
+        'kaz' => 'Kazakh',      'khm' => 'Khmer',       'kor' => 'Korean',      'kur' => 'Kurdish',     'lao' => 'Lao',
+        'lat' => 'Latin',       'lav' => 'Latvian',     'lit' => 'Lithuanian',  'mac' => 'Macedonian',  'mkd' => 'Macedonian',
+        'may' => 'Malay',       'msa' => 'Malay',       'mal' => 'Malayalam',   'mlt' => 'Maltese',     'cmn' => 'Mandarin',
+        'mar' => 'Marathi',     'mon' => 'Mongolian',   'nep' => 'Nepali',      'nob' => 'Norwegian',   'nor' => 'Norwegian',
+        'fas' => 'Persian',     'per' => 'Persian',     'pol' => 'Polish',      'por' => 'Portuguese',  'nno' => 'Norwegian Nynorsk',
+        'pan' => 'Punjabi',     'ron' => 'Romanian',    'rum' => 'Romanian',    'rus' => 'Russian',     'srp' => 'Serbian',
+        'sin' => 'Sinhala',     'slk' => 'Slovak',      'slo' => 'Slovak',      'slv' => 'Slovenian',   'spa' => 'Spanish',
+        'swa' => 'Swahili',     'swe' => 'Swedish',     'tgl' => 'Tagalog',     'tam' => 'Tamil',       'tel' => 'Telugu',
+        'tha' => 'Thai',        'tur' => 'Turkish',     'ukr' => 'Ukrainian',   'urd' => 'Urdu',        'uzb' => 'Uzbek',
+        'vie' => 'Vietnamese',  'cym' => 'Welsh',       'wel' => 'Welsh',       'zul' => 'Zulu',
+    ];
 
     private bool $verifySsl = false;
     private ?array $cfgCache = null;
@@ -919,16 +941,23 @@ final class StreamViewerEndpoint
     private function anonymizeIp(string $ip): string
     {
         if ($ip === '' || $ip === 'Unknown') return $ip;
+        if (!filter_var($ip, FILTER_VALIDATE_IP)) return '';
 
-        if (strpos($ip, ':') !== false) {
-            $parts = explode(':', $ip);
-            $n = count($parts);
-            for ($i = max(0, $n - 5); $i < $n; $i++) $parts[$i] = '0';
-            return implode(':', $parts);
+        $v4 = $this->plainIp($ip);
+        if (strpos($v4, ':') === false) {
+            $v4 = substr($v4, 0, (int)strrpos($v4, '.')) . '.0';
+            return strpos($ip, ':') === false ? $v4 : '::ffff:' . $v4;
         }
-        $parts = explode('.', $ip);
-        if (count($parts) === 4) $parts[3] = '0';
-        return implode('.', $parts);
+        return implode(':', array_map('dechex', unpack('n3', (string)inet_pton($ip)))) . ':0:0:0:0:0';
+    }
+
+    private function plainIp(string $ip): string
+    {
+        $bin = (string)inet_pton($ip);
+        if (strlen($bin) === 16 && strncmp($bin, "\0\0\0\0\0\0\0\0\0\0\xff\xff", 12) === 0) {
+            return (string)inet_ntop(substr($bin, 12));
+        }
+        return $ip;
     }
 
     private function isPrivateIp(string $ip): bool
@@ -936,14 +965,14 @@ final class StreamViewerEndpoint
         if ($ip === '' || $ip === 'Unknown') return true;
         if (!filter_var($ip, FILTER_VALIDATE_IP)) return true;
 
-        return filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false;
+        return filter_var($this->plainIp($ip), FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false;
     }
 
     private function isGlobalIp(string $ip): bool
     {
         if ($this->isPrivateIp($ip)) return false;
         return !defined('FILTER_FLAG_GLOBAL_RANGE')
-            || filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE) !== false;
+            || filter_var($this->plainIp($ip), FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE) !== false;
     }
 
     private function statsPrune(\SQLite3 $db): void
@@ -999,18 +1028,20 @@ final class StreamViewerEndpoint
             $newest = $since;
             $rows   = [];
             foreach ($entries as $e) {
-                $date = (string)($e['Date'] ?? '');
+                $date = $this->str($e['Date'] ?? '');
                 $ts   = $date !== '' ? @strtotime($date) : false;
                 if ($ts === false) continue;
                 if ($ts > (int)@strtotime($newest)) $newest = $date;
-                $aid = (int)($e['Id'] ?? 0);
-                if ($aid <= 0) $aid = crc32($date . '|' . ($e['UserId'] ?? '') . '|' . ($e['Name'] ?? ''));
+                $userId = $this->str($e['UserId'] ?? '');
+                $name   = $this->str($e['Name'] ?? '');
+                $aid    = $this->int($e['Id'] ?? 0);
+                if ($aid <= 0) $aid = crc32($date . '|' . $userId . '|' . $name);
                 $rows[] = [
                     'activity_id' => $aid,
-                    'user_id'     => (string)($e['UserId'] ?? ''),
-                    'item_id'     => (string)($e['ItemId'] ?? ''),
-                    'name'        => (string)($e['Name'] ?? ''),
-                    'device'      => $this->activityDevice($srv['type'], (string)($e['ShortOverview'] ?? '')),
+                    'user_id'     => $userId,
+                    'item_id'     => $this->str($e['ItemId'] ?? ''),
+                    'name'        => $name,
+                    'device'      => $this->activityDevice($srv['type'], $this->str($e['ShortOverview'] ?? '')),
                     'at'          => $ts,
                     'user'        => 'Unknown',
                     'title'       => '',
@@ -1070,7 +1101,7 @@ final class StreamViewerEndpoint
 
             foreach ($items as $e) {
                 if (!is_array($e)) continue;
-                if (stripos((string)($e['Type'] ?? ''), 'download') === false) continue;
+                if (stripos($this->str($e['Type'] ?? ''), 'download') === false) continue;
                 $out[] = $e;
             }
             if (count($items) < self::DL_ACTIVITY_LIMIT) break;
@@ -1197,14 +1228,14 @@ final class StreamViewerEndpoint
         [$body, $code] = $this->httpGet($url, $this->mediaAuthHeaders($srv['type'], $srv['token']));
         if ($body === null || $code < 200 || $code >= 300) return null;
         $data = @json_decode($body, true);
-        foreach ($data['Items'] ?? [] as $item) {
+        foreach ((array)($data['Items'] ?? []) as $item) {
             if (!is_array($item)) continue;
-            if (!preg_match('/^' . preg_quote($term, '/') . '$/iu', (string)($item['Name'] ?? ''))) continue;
-            $type = strtolower((string)($item['Type'] ?? 'video'));
+            if (!preg_match('/^' . preg_quote($term, '/') . '$/iu', $this->str($item['Name'] ?? ''))) continue;
+            $type = strtolower($this->str($item['Type'] ?? null, 'video'));
             return [
-                'id'         => (string)($item['Id'] ?? ''),
+                'id'         => $this->str($item['Id'] ?? ''),
                 'title'      => $this->sanitizeStr($this->buildJfTitle($item)),
-                'series'     => $type === 'episode' ? $this->sanitizeStr((string)($item['SeriesName'] ?? '')) : '',
+                'series'     => $type === 'episode' ? $this->sanitizeStr($this->str($item['SeriesName'] ?? '')) : '',
                 'media_type' => match($type) { 'audio' => 'track', 'movie', 'episode' => $type, default => 'video' },
             ];
         }
@@ -1219,8 +1250,8 @@ final class StreamViewerEndpoint
         if (!is_array($list)) return [];
         $map = [];
         foreach ($list as $u) {
-            $id = (string)($u['Id'] ?? '');
-            if ($id !== '') $map[$id] = $this->sanitizeStr((string)($u['Name'] ?? ''));
+            $id = $this->str($u['Id'] ?? '');
+            if ($id !== '') $map[$id] = $this->sanitizeStr($this->str($u['Name'] ?? ''));
         }
         return $map;
     }
@@ -1236,14 +1267,14 @@ final class StreamViewerEndpoint
             [$body, $code] = $this->httpGet($url, $this->mediaAuthHeaders($srv['type'], $srv['token']));
             if ($body === null || $code < 200 || $code >= 300) continue;
             $data = @json_decode($body, true);
-            foreach ($data['Items'] ?? [] as $item) {
+            foreach ((array)($data['Items'] ?? []) as $item) {
                 if (!is_array($item)) continue;
-                $id = (string)($item['Id'] ?? '');
+                $id = $this->str($item['Id'] ?? '');
                 if ($id === '') continue;
-                $type = strtolower((string)($item['Type'] ?? 'video'));
+                $type = strtolower($this->str($item['Type'] ?? null, 'video'));
                 $map[$id] = [
                     'title'      => $this->sanitizeStr($this->buildJfTitle($item)),
-                    'series'     => $type === 'episode' ? $this->sanitizeStr((string)($item['SeriesName'] ?? '')) : '',
+                    'series'     => $type === 'episode' ? $this->sanitizeStr($this->str($item['SeriesName'] ?? '')) : '',
                     'media_type' => match($type) { 'audio' => 'track', 'movie', 'episode' => $type, default => 'video' },
                 ];
             }
@@ -1314,14 +1345,14 @@ final class StreamViewerEndpoint
         $ips = [];
         while (count($ips) < 100 && ($row = $res->fetchArray(SQLITE3_ASSOC))) {
             $ip = (string)$row['ip_address'];
-            if ($this->isGlobalIp($ip)) $ips[] = $ip;
+            if ($this->isGlobalIp($ip)) $ips[$ip] = $this->plainIp($ip);
         }
         $res->finalize();
         if (empty($ips)) return;
 
         $payload = [];
-        foreach ($ips as $ip) {
-            $payload[] = ['query' => $ip, 'fields' => 'status,country,countryCode,regionName,city,lat,lon,query'];
+        foreach (array_unique($ips) as $query) {
+            $payload[] = ['query' => $query, 'fields' => 'status,country,countryCode,regionName,city,lat,lon,query'];
         }
 
         [$body, $code, $err] = $this->httpSendJson(
@@ -1343,18 +1374,20 @@ final class StreamViewerEndpoint
         foreach ($results as $r) {
             if (!is_array($r)) continue;
             $r = array_filter($r, 'is_scalar');
-            if (!in_array((string)($r['query'] ?? ''), $ips, true)) continue;
-            if (($r['status'] ?? '') !== 'success') $r = ['query' => $r['query']];
-            $stmt->bindValue(':ip', (string)$r['query'],               SQLITE3_TEXT);
-            $stmt->bindValue(':cc', (string)($r['countryCode'] ?? ''), SQLITE3_TEXT);
-            $stmt->bindValue(':co', (string)($r['country'] ?? ''),     SQLITE3_TEXT);
-            $stmt->bindValue(':rg', (string)($r['regionName'] ?? ''),  SQLITE3_TEXT);
-            $stmt->bindValue(':ci', (string)($r['city'] ?? ''),        SQLITE3_TEXT);
-            $stmt->bindValue(':la', (float)($r['lat'] ?? 0),           SQLITE3_FLOAT);
-            $stmt->bindValue(':lo', (float)($r['lon'] ?? 0),           SQLITE3_FLOAT);
-            $stmt->bindValue(':ca', $now,                              SQLITE3_INTEGER);
-            $stmt->execute();
-            $stmt->reset();
+            $asked = array_keys($ips, (string)($r['query'] ?? ''), true);
+            if (($r['status'] ?? '') !== 'success') $r = [];
+            foreach ($asked as $ip) {
+                $stmt->bindValue(':ip', (string)$ip,                       SQLITE3_TEXT);
+                $stmt->bindValue(':cc', (string)($r['countryCode'] ?? ''), SQLITE3_TEXT);
+                $stmt->bindValue(':co', (string)($r['country'] ?? ''),     SQLITE3_TEXT);
+                $stmt->bindValue(':rg', (string)($r['regionName'] ?? ''),  SQLITE3_TEXT);
+                $stmt->bindValue(':ci', (string)($r['city'] ?? ''),        SQLITE3_TEXT);
+                $stmt->bindValue(':la', (float)($r['lat'] ?? 0),           SQLITE3_FLOAT);
+                $stmt->bindValue(':lo', (float)($r['lon'] ?? 0),           SQLITE3_FLOAT);
+                $stmt->bindValue(':ca', $now,                              SQLITE3_INTEGER);
+                $stmt->execute();
+                $stmt->reset();
+            }
         }
         $stmt->close();
     }
@@ -1580,6 +1613,13 @@ final class StreamViewerEndpoint
             return;
         }
 
+        if (($_POST['action'] ?? '') === 'get_popup') {
+            $this->enforceAjaxGet();
+            $this->enforceRateLimit();
+            $this->replyGetPopup();
+            return;
+        }
+
         $this->enforceAjaxGet();
         $this->verifyNonce();
         $this->enforceRateLimit();
@@ -1620,6 +1660,43 @@ final class StreamViewerEndpoint
 
         if (!isset($routes[$action])) $this->json(['error' => 'Invalid action'], 400);
         $routes[$action]();
+    }
+
+    public static function tileConfig(array $cfg): array
+    {
+        return [
+            'svToken'             => self::generateNonce(),
+            'refreshEnabled'      => ($cfg['REFRESH_ENABLED']       ?? '1') === '1',
+            'refreshInterval'     => max(5, (int)($cfg['REFRESH_INTERVAL'] ?? 30)) * 1000,
+            'maxStreams'          => (int)($cfg['WIDGET_MAX_STREAMS'] ?? 10),
+            'showDevice'          => ($cfg['WIDGET_SHOW_DEVICE']    ?? '1') === '1',
+            'showIp'              => ($cfg['WIDGET_SHOW_IP']        ?? '1') === '1',
+            'showProgress'        => ($cfg['WIDGET_SHOW_PROGRESS']  ?? '1') === '1',
+            'showQuality'         => ($cfg['WIDGET_SHOW_QUALITY']   ?? '1') === '1',
+            'showTranscode'       => ($cfg['WIDGET_SHOW_TRANSCODE'] ?? '1') === '1',
+            'showDetails'         => ($cfg['WIDGET_SHOW_DETAILS']   ?? '1') === '1',
+            'showSummary'         => ($cfg['WIDGET_SHOW_SUMMARY']   ?? '1') === '1',
+            'summaryOpen'         => ($cfg['WIDGET_SUMMARY_OPEN']   ?? '0') === '1',
+            'showDocker'          => ($cfg['WIDGET_SHOW_DOCKER']    ?? '1') === '1',
+            'showChart'           => ($cfg['WIDGET_SHOW_CHART']     ?? '1') === '1',
+            'bwCapacityKbps'      => max(1, (int)($cfg['WIDGET_BW_CAPACITY'] ?? 1000)) * 1000,
+            'noServersConfigured' => !self::hasServers($cfg),
+            'allowKill'           => ($cfg['TOOL_ALLOW_KILL'] ?? '0') === '1',
+            'badgeTheme'          => (string)($cfg['BADGE_THEME'] ?? 'default'),
+        ];
+    }
+
+    private function replyGetPopup(): void
+    {
+        $cfg = $this->loadCfg();
+        if (($cfg['HEADER_SHOW_BADGE'] ?? '1') === '0' || ($cfg['HEADER_POPUP'] ?? '1') === '0') {
+            $this->json(['error' => 'Popup disabled'], 403);
+        }
+        $this->json(['config' => array_merge(self::tileConfig($cfg), [
+            'showDetails' => false,
+            'showSummary' => false,
+            'showChart'   => false,
+        ])]);
     }
 
     public static function hasServers(array $cfg): bool
@@ -1693,6 +1770,11 @@ final class StreamViewerEndpoint
         }
 
         try { $this->recordSessions($sessions, $down); } catch (\Throwable $e) {  }
+
+        foreach ($sessions as &$s) {
+            $s['is_remote'] = !$this->isPrivateIp((string)($s['ip_address'] ?? ''));
+        }
+        unset($s);
 
         $json = (string)json_encode([
             'sessions'       => $sessions,
@@ -2029,15 +2111,15 @@ final class StreamViewerEndpoint
         return $res;
     }
 
-    private function heightToLabel(int $h): string
+    private function heightToLabel(int $h, int $w = 0): string
     {
-        if ($h <= 0) return '';
-        if ($h <= 480)  return '480';
-        if ($h <= 576)  return '576';
-        if ($h <= 720)  return '720';
-        if ($h <= 1080) return '1080';
-        if ($h <= 1440) return '1440';
-        return '4k';
+        if ($h <= 0 && $w <= 0) return '';
+        if ($h > 1440 || $w >= 3200) return '4k';
+        if ($h > 1080 || $w >= 2200) return '1440';
+        if ($h > 720  || $w >= 1600) return '1080';
+        if ($h > 576  || $w >= 1100) return '720';
+        if ($h > 480)  return '576';
+        return '480';
     }
 
     private function resLabelWH(int $w, int $h): string
@@ -2076,6 +2158,17 @@ final class StreamViewerEndpoint
     private function subCodecLabel(string $codec): string
     {
         return match(strtolower($codec)) { 'subrip' => 'srt', 'pgssub' => 'pgs', 'dvdsub' => 'vobsub', default => $codec };
+    }
+
+    private function jfLanguage(array $stream): string
+    {
+        $name = $this->str($stream['DisplayLanguage'] ?? $stream['LocalizedLanguage'] ?? '');
+        if ($name === '') {
+            $code = $this->str($stream['Language'] ?? '');
+            if ($code === '') return $this->str($stream['DisplayTitle'] ?? '');
+            $name = self::LANG_NAMES[strtolower($code)] ?? $code;
+        }
+        return trim(substr($name, 0, strcspn($name, ',;')));
     }
 
     private function jfVideoRange(array $stream): string
@@ -2149,8 +2242,12 @@ final class StreamViewerEndpoint
                 $streams   = $nowPlaying['MediaStreams'] ?? [];
             }
 
+            $audioIdx = is_int($playState['AudioStreamIndex'] ?? null)    ? $playState['AudioStreamIndex']    : null;
+            $subIdx   = is_int($playState['SubtitleStreamIndex'] ?? null) ? $playState['SubtitleStreamIndex'] : null;
+
             foreach ((array)$streams as $s) {
                 $sType = $s['Type'] ?? '';
+                $sIdx  = $s['Index'] ?? null;
                 if ($sType === 'Video' && $videoCodec === '') {
                     $videoCodec = $this->str($s['Codec'] ?? '');
                     $h = $this->int($s['Height'] ?? 0);
@@ -2160,15 +2257,15 @@ final class StreamViewerEndpoint
                     $videoBits  = $this->int($s['BitRate'] ?? 0);
                     $videoRange = $this->jfVideoRange($s);
                 }
-                if ($sType === 'Audio' && $audioCodec === '') {
+                if ($sType === 'Audio' && ($audioCodec === '' || ($audioIdx !== null && $sIdx === $audioIdx))) {
                     $audioCodec    = $this->str($s['Codec']    ?? '');
                     $audioChannels = $this->int($s['Channels'] ?? 0);
                     $audioBits     = $this->int($s['BitRate']  ?? 0);
                     $spatial       = $this->str($s['AudioSpatialFormat'] ?? '');
-                    if ($spatial !== '' && $spatial !== 'None') $audioSpatial = match($spatial) { 'DolbyAtmos' => 'Dolby Atmos', 'DTSX' => 'DTS:X', default => $spatial };
+                    $audioSpatial  = match($spatial) { '', 'None' => '', 'DolbyAtmos' => 'Dolby Atmos', 'DTSX' => 'DTS:X', default => $spatial };
                 }
-                if ($sType === 'Subtitle' && $subLang === '') {
-                    $subLang  = $this->str($s['Language']  ?? $s['DisplayTitle'] ?? '');
+                if ($sType === 'Subtitle' && ($subIdx !== null ? $sIdx === $subIdx : $subLang === '')) {
+                    $subLang  = $this->jfLanguage($s);
                     $subCodec = $this->str($s['Codec']     ?? '');
                     $subCodec = $this->subCodecLabel($subCodec);
                 }
@@ -2176,7 +2273,10 @@ final class StreamViewerEndpoint
 
             if ($quality === '') {
                 $h = $this->int($nowPlaying['Height'] ?? 0);
-                if ($h > 0) $quality = (string)$h;
+                if ($h > 0) {
+                    $quality = (string)$h;
+                    $srcW    = $this->int($nowPlaying['Width'] ?? 0);
+                }
             }
 
             $fileBits = $this->int($nowPlaying['Bitrate'] ?? 0) ?: ($videoCodec !== '' ? $videoBits : $audioBits);
@@ -2241,10 +2341,10 @@ final class StreamViewerEndpoint
                 'duration_ms'           => $durationMs,
 
                 'bandwidth_kbps'        => ($state === 'paused') ? 0 : $bitrate,
-                'quality'               => $quality,
-                'stream_resolution'     => ($playType === 'transcode' && $transInfo !== null)
-                                            ? $this->heightToLabel($this->int($transInfo['Height'] ?? 0) ?: (int)$quality)
-                                            : $this->heightToLabel((int)$quality),
+                'quality'               => $this->heightToLabel((int)$quality, $srcW),
+                'stream_resolution'     => ($playType === 'transcode' && $this->int($transInfo['Height'] ?? 0) > 0)
+                                            ? $this->heightToLabel($this->int($transInfo['Height']), $this->int($transInfo['Width'] ?? 0))
+                                            : $this->heightToLabel((int)$quality, $srcW),
                 'resolution_label'      => $jfResConversion,
                 'bitrate'               => $bitrate,
                 'container'             => $container,
@@ -3015,7 +3115,7 @@ final class StreamViewerEndpoint
         if ($httpCode >= 200 && $httpCode < 300) {
             $version = '';
             $data    = @json_decode($body, true);
-            if (is_array($data)) $version = (string)($data['version'] ?? $data['Version'] ?? '');
+            if (is_array($data)) $version = $this->str($data['version'] ?? $data['Version'] ?? '');
             if ($type === 'plex' && $version === '' && strpos((string)$body, 'MediaContainer') !== false) {
                 if (preg_match('/version="([^"]+)"/', (string)$body, $m)) $version = $m[1];
             }
@@ -3905,11 +4005,18 @@ final class StreamViewerEndpoint
         ");
         $stmt->bindValue(':cutoff', $cutoff, SQLITE3_INTEGER);
         $res = $stmt->execute();
-        $sourceResDist = [];
+        $bySource = [];
         while ($row = $res->fetchArray(SQLITE3_ASSOC)) {
-            $sourceResDist[] = ['label' => (string)$row['quality'], 'count' => (int)$row['cnt']];
+            $label = (string)$row['quality'];
+            if (ctype_digit($label)) $label = $this->heightToLabel((int)$label);
+            $bySource[$label] = ($bySource[$label] ?? 0) + (int)$row['cnt'];
         }
         $stmt->close();
+        arsort($bySource);
+        $sourceResDist = [];
+        foreach ($bySource as $label => $cnt) {
+            $sourceResDist[] = ['label' => (string)$label, 'count' => $cnt];
+        }
 
         $stmt = $db->prepare("
             SELECT stream_resolution, COUNT(*) AS cnt
@@ -4325,7 +4432,7 @@ final class StreamViewerEndpoint
             $recentItems = null;
             try {
                 $libraries    = $this->fetchServerLibraries($srv);
-                $recentItems  = $this->fetchServerRecentlyAdded($srv);
+                $recentItems  = $this->fetchServerRecentlyAdded($srv, $libraries ?? []);
             } catch (\Throwable $e) {
 
             }
@@ -4420,12 +4527,12 @@ final class StreamViewerEndpoint
         };
     }
 
-    private function fetchServerRecentlyAdded(array $srv): ?array
+    private function fetchServerRecentlyAdded(array $srv, array $libraries): ?array
     {
         return match($srv['type']) {
             'plex'     => $this->fetchPlexRecentlyAdded($srv),
-            'jellyfin' => $this->fetchJfRecentlyAdded($srv),
-            'emby'     => $this->fetchJfRecentlyAdded($srv),
+            'jellyfin' => $this->fetchJfRecentlyAdded($srv, $libraries),
+            'emby'     => $this->fetchJfRecentlyAdded($srv, $libraries),
             default    => null,
         };
     }
@@ -4497,11 +4604,13 @@ final class StreamViewerEndpoint
 
         $libraries = [];
         foreach ($dirs as $dir) {
-            $secId   = (string)($dir['key'] ?? '');
-            $secType = (string)($dir['type'] ?? '');
-            $secName = (string)($dir['title'] ?? '');
+            if (!is_array($dir)) continue;
 
-            if ($secId === '') continue;
+            $secId   = $this->str($dir['key'] ?? '');
+            $secType = $this->str($dir['type'] ?? '');
+            $secName = $this->str($dir['title'] ?? '');
+
+            if ($secId === '' || $secName === '') continue;
 
             if (!ctype_digit($secId)) continue;
 
@@ -4522,7 +4631,7 @@ final class StreamViewerEndpoint
             $episodeCount = 0;
             if ($cBody !== null && $cCode >= 200 && $cCode < 300) {
                 $cData = @json_decode($cBody, true);
-                $totalItems = (int)($cData['MediaContainer']['totalSize'] ?? 0);
+                $totalItems = $this->int($cData['MediaContainer']['totalSize'] ?? 0);
             }
 
             if ($secType === 'show' && $totalItems > 0) {
@@ -4533,7 +4642,7 @@ final class StreamViewerEndpoint
                 ]);
                 if ($eBody !== null && $eCode >= 200 && $eCode < 300) {
                     $eData = @json_decode($eBody, true);
-                    $episodeCount = (int)($eData['MediaContainer']['totalSize'] ?? 0);
+                    $episodeCount = $this->int($eData['MediaContainer']['totalSize'] ?? 0);
                 }
             }
 
@@ -4564,7 +4673,9 @@ final class StreamViewerEndpoint
 
         $result = [];
         foreach ($items as $item) {
-            $type = (string)($item['type'] ?? '');
+            if (!is_array($item)) continue;
+
+            $type = $this->str($item['type'] ?? '');
             $mediaType = match($type) {
                 'movie'   => 'movie',
                 'episode' => 'episode',
@@ -4576,32 +4687,33 @@ final class StreamViewerEndpoint
 
             $typeLabel = '-';
             if ($type === 'season') {
-                $title = (string)($item['parentTitle'] ?? $item['title'] ?? '');
-                $sNum = (int)($item['index'] ?? 0);
-                $leafCount = (int)($item['leafCount'] ?? 0);
+                $title = $this->str($item['parentTitle'] ?? $item['title'] ?? '');
+                $sNum = $this->int($item['index'] ?? 0);
+                $leafCount = $this->int($item['leafCount'] ?? 0);
                 $typeLabel = $sNum > 0
                     ? 'S' . str_pad((string)$sNum, 2, '0', STR_PAD_LEFT)
                       . ($leafCount > 0 ? ' (' . $leafCount . 'ep)' : '')
                     : '-';
             } elseif ($type === 'episode') {
-                $title = (string)($item['grandparentTitle'] ?? $item['title'] ?? '');
-                $sNum = (int)($item['parentIndex'] ?? 0);
-                $eNum = (int)($item['index'] ?? 0);
+                $title = $this->str($item['grandparentTitle'] ?? $item['title'] ?? '');
+                $sNum = $this->int($item['parentIndex'] ?? 0);
+                $eNum = $this->int($item['index'] ?? 0);
                 $typeLabel = $sNum > 0 || $eNum > 0
                     ? 'S' . str_pad((string)$sNum, 2, '0', STR_PAD_LEFT) . 'E' . str_pad((string)$eNum, 2, '0', STR_PAD_LEFT)
                     : '-';
             } elseif ($type === 'track') {
-                $title = (string)($item['grandparentTitle'] ?? $item['title'] ?? '');
+                $title = $this->str($item['grandparentTitle'] ?? $item['title'] ?? '');
             } else {
-                $title = (string)($item['title'] ?? '');
+                $title = $this->str($item['title'] ?? '');
             }
+            if ($title === '') continue;
 
             $result[] = [
                 'title'      => $title,
                 'media_type' => $mediaType,
                 'type_label' => $typeLabel,
-                'library'    => (string)($item['librarySectionTitle'] ?? ''),
-                'added_at'   => (int)($item['addedAt'] ?? 0),
+                'library'    => $this->str($item['librarySectionTitle'] ?? ''),
+                'added_at'   => $this->int($item['addedAt'] ?? 0),
             ];
         }
 
@@ -4619,9 +4731,11 @@ final class StreamViewerEndpoint
 
         $libraries = [];
         foreach ($folders as $folder) {
-            $libId   = (string)($folder['ItemId'] ?? '');
-            $libName = (string)($folder['Name'] ?? '');
-            $collType = strtolower((string)($folder['CollectionType'] ?? ''));
+            if (!is_array($folder)) continue;
+
+            $libId   = $this->str($folder['ItemId'] ?? '');
+            $libName = $this->str($folder['Name'] ?? '');
+            $collType = strtolower($this->str($folder['CollectionType'] ?? ''));
 
             if ($libId === '' || $libName === '') continue;
 
@@ -4643,7 +4757,7 @@ final class StreamViewerEndpoint
             $episodeCount = 0;
             if ($cBody !== null && $cCode >= 200 && $cCode < 300) {
                 $cData = @json_decode($cBody, true);
-                $totalItems = (int)($cData['TotalRecordCount'] ?? 0);
+                $totalItems = $this->int($cData['TotalRecordCount'] ?? 0);
             }
 
             if ($libType === 'show' && $totalItems > 0) {
@@ -4652,7 +4766,7 @@ final class StreamViewerEndpoint
                 [$eBody, $eCode] = $this->httpGet($epUrl, $this->mediaAuthHeaders($srv['type'], $srv['token']));
                 if ($eBody !== null && $eCode >= 200 && $eCode < 300) {
                     $eData = @json_decode($eBody, true);
-                    $episodeCount = (int)($eData['TotalRecordCount'] ?? 0);
+                    $episodeCount = $this->int($eData['TotalRecordCount'] ?? 0);
                 }
             }
 
@@ -4668,21 +4782,28 @@ final class StreamViewerEndpoint
         return $libraries;
     }
 
-    private function fetchJfRecentlyAdded(array $srv): ?array
+    private function fetchJfRecentlyAdded(array $srv, array $libraries): array
     {
-        $url = $srv['url'] . '/Items?SortBy=DateCreated&SortOrder=Descending&Limit=10'
-             . '&Recursive=true&IncludeItemTypes=Movie,Episode,Season,Audio,MusicAlbum'
-             . '&Fields=DateCreated';
-        [$body, $code, $err] = $this->httpGet($url, $this->mediaAuthHeaders($srv['type'], $srv['token']));
-        if ($body === null || $code < 200 || $code >= 300) return null;
+        $items = [];
+        foreach ($libraries as $lib) {
+            if (in_array($lib['type'], ['boxsets', 'playlists'], true)) continue;
 
-        $data  = @json_decode($body, true);
-        $items = $data['Items'] ?? [];
-        if (!is_array($items)) return null;
+            $url = $srv['url'] . '/Items?ParentId=' . rawurlencode((string)$lib['id'])
+                 . '&SortBy=DateCreated&SortOrder=Descending&Limit=10'
+                 . '&Recursive=true&IncludeItemTypes=Movie,Episode,Season,Audio,MusicAlbum'
+                 . '&Fields=DateCreated';
+            [$body, $code] = $this->httpGet($url, $this->mediaAuthHeaders($srv['type'], $srv['token']));
+            if ($body === null || $code < 200 || $code >= 300) continue;
+
+            $data = @json_decode($body, true);
+            foreach ((array)($data['Items'] ?? []) as $item) {
+                if (is_array($item)) $items[] = [$item, (string)$lib['name']];
+            }
+        }
 
         $result = [];
-        foreach ($items as $item) {
-            $type = (string)($item['Type'] ?? '');
+        foreach ($items as [$item, $library]) {
+            $type = $this->str($item['Type'] ?? '');
             $mediaType = match($type) {
                 'Movie'      => 'movie',
                 'Episode'    => 'episode',
@@ -4694,26 +4815,27 @@ final class StreamViewerEndpoint
 
             $typeLabel = '-';
             if ($type === 'Season') {
-                $title = (string)($item['SeriesName'] ?? $item['Name'] ?? '');
-                $sNum = (int)($item['IndexNumber'] ?? 0);
+                $title = $this->str($item['SeriesName'] ?? $item['Name'] ?? '');
+                $sNum = $this->int($item['IndexNumber'] ?? 0);
                 $typeLabel = $sNum > 0
                     ? 'S' . str_pad((string)$sNum, 2, '0', STR_PAD_LEFT)
                     : '-';
             } elseif ($type === 'Episode') {
-                $title = (string)($item['SeriesName'] ?? $item['Name'] ?? '');
-                $sNum = (int)($item['ParentIndexNumber'] ?? 0);
-                $eNum = (int)($item['IndexNumber'] ?? 0);
+                $title = $this->str($item['SeriesName'] ?? $item['Name'] ?? '');
+                $sNum = $this->int($item['ParentIndexNumber'] ?? 0);
+                $eNum = $this->int($item['IndexNumber'] ?? 0);
                 $typeLabel = $sNum > 0 || $eNum > 0
                     ? 'S' . str_pad((string)$sNum, 2, '0', STR_PAD_LEFT) . 'E' . str_pad((string)$eNum, 2, '0', STR_PAD_LEFT)
                     : '-';
             } elseif ($type === 'Audio') {
-                $title = (string)($item['AlbumArtist'] ?? $item['Name'] ?? '');
+                $title = $this->str($item['AlbumArtist'] ?? $item['Name'] ?? '');
             } else {
-                $title = (string)($item['Name'] ?? '');
+                $title = $this->str($item['Name'] ?? '');
             }
+            if ($title === '') continue;
 
             $addedAt = 0;
-            $dateStr = (string)($item['DateCreated'] ?? '');
+            $dateStr = $this->str($item['DateCreated'] ?? '');
             if ($dateStr !== '') {
                 $ts = @strtotime($dateStr);
                 if ($ts !== false) $addedAt = $ts;
@@ -4723,12 +4845,13 @@ final class StreamViewerEndpoint
                 'title'      => $title,
                 'media_type' => $mediaType,
                 'type_label' => $typeLabel,
-                'library'    => (string)($item['ParentId'] ?? ''),
+                'library'    => $library,
                 'added_at'   => $addedAt,
             ];
         }
 
-        return $result;
+        usort($result, fn($a, $b) => $b['added_at'] <=> $a['added_at']);
+        return array_slice($result, 0, 10);
     }
 
     private function replyKillSession(): void
@@ -4803,9 +4926,10 @@ final class StreamViewerEndpoint
         if ($sessionUuid === '' && $sessionKey !== '') {
             [$sb, , $se] = $this->httpGet($url . '/status/sessions', ['X-Plex-Token' => $token, 'Accept' => 'application/json']);
             if (!$se && $sb) {
-                foreach (@json_decode($sb, true)['MediaContainer']['Metadata'] ?? [] as $item) {
-                    if ((string)($item['sessionKey'] ?? '') === $sessionKey) {
-                        $sessionUuid = (string)($item['Session']['id'] ?? '');
+                $data = @json_decode($sb, true);
+                foreach ((array)($data['MediaContainer']['Metadata'] ?? []) as $item) {
+                    if ($this->str($item['sessionKey'] ?? '') === $sessionKey) {
+                        $sessionUuid = $this->str($item['Session']['id'] ?? '');
                         break;
                     }
                 }
@@ -4881,8 +5005,10 @@ final class StreamViewerEndpoint
             $this->json(['ok' => false, 'error' => 'Cannot reach plex.tv: ' . ($err ?? 'empty')], 502);
         }
 
-        $data = @json_decode($body, true);
-        if (!is_array($data) || empty($data['id']) || empty($data['code'])) {
+        $data  = @json_decode($body, true);
+        $pinId = $this->int($data['id'] ?? 0);
+        $pin   = $this->str($data['code'] ?? '');
+        if ($pinId <= 0 || $pin === '') {
             $this->json(['ok' => false, 'error' => "Bad PIN response from plex.tv (HTTP {$code})"], 502);
         }
 
@@ -4897,14 +5023,14 @@ final class StreamViewerEndpoint
 
         $authUrl = 'https://app.plex.tv/auth/#?'
             . 'clientID='    . rawurlencode(self::PLEX_CLIENT_ID)
-            . '&code='       . rawurlencode((string)$data['code'])
+            . '&code='       . rawurlencode($pin)
             . '&forwardUrl=' . rawurlencode($forwardUrl)
             . '&context%5Bdevice%5D%5Bproduct%5D=' . rawurlencode(self::PLEX_PRODUCT);
 
         @mkdir(self::CACHE_DIR, 0700, true);
-        @file_put_contents(self::CACHE_DIR . '/plex_pin_' . (int)$data['id'], (string)$data['code'], LOCK_EX);
+        @file_put_contents(self::CACHE_DIR . '/plex_pin_' . $pinId, $pin, LOCK_EX);
 
-        $this->json(['ok' => true, 'pin_id' => (int)$data['id'], 'auth_url' => $authUrl]);
+        $this->json(['ok' => true, 'pin_id' => $pinId, 'auth_url' => $authUrl]);
     }
 
     private function replyPlexPollPin(): void
@@ -4921,10 +5047,11 @@ final class StreamViewerEndpoint
 
         $data = @json_decode($body, true);
         if (!is_array($data)) $this->json(['ok' => false, 'error' => "Bad poll response (HTTP {$code})"], 502);
-        if (empty($data['authToken'])) $this->json(['ok' => true, 'ready' => false]);
+        $authToken = $this->str($data['authToken'] ?? '');
+        if ($authToken === '') $this->json(['ok' => true, 'ready' => false]);
 
         @unlink(self::CACHE_DIR . '/plex_pin_' . $pinId);
-        $servers = $this->plexDiscover((string)$data['authToken']);
+        $servers = $this->plexDiscover($authToken);
 
         $localContainers = $this->detectLocalPlexContainers();
         if (!empty($localContainers)) {
@@ -5009,19 +5136,20 @@ final class StreamViewerEndpoint
 
         $servers = [];
         foreach ($resources as $r) {
-            $provides = array_map('trim', explode(',', (string)($r['provides'] ?? '')));
+            $provides = array_map('trim', explode(',', $this->str($r['provides'] ?? '')));
             if (!in_array('server', $provides, true)) continue;
 
             $conns = [];
             foreach ((array)($r['connections'] ?? []) as $c) {
-                if (empty($c['uri'])) continue;
+                $uri = $this->str($c['uri'] ?? '');
+                if ($uri === '') continue;
                 $apiLocal = (bool)($c['local'] ?? false);
 
-                $uriLocal = $this->isLocalUrl((string)$c['uri']);
+                $uriLocal = $this->isLocalUrl($uri);
                 $conns[] = [
-                    'uri'     => (string)$c['uri'],
-                    'address' => (string)($c['address'] ?? ''),
-                    'port'    => (int)($c['port']       ?? 0),
+                    'uri'     => $uri,
+                    'address' => $this->str($c['address'] ?? ''),
+                    'port'    => $this->int($c['port']    ?? 0),
                     'local'   => $apiLocal || $uriLocal,
                     'relay'   => (bool)($c['relay']     ?? false),
                 ];
@@ -5029,10 +5157,10 @@ final class StreamViewerEndpoint
             if (!$conns) continue;
 
             $servers[] = [
-                'name'        => (string)($r['name']             ?? 'Plex Server'),
-                'owned'       => (bool)($r['owned']              ?? false),
-                'accessToken' => (string)($r['accessToken']      ?? ''),
-                'machine_id'  => (string)($r['clientIdentifier'] ?? ''),
+                'name'        => $this->str($r['name']             ?? null, 'Plex Server'),
+                'owned'       => (bool)($r['owned']                ?? false),
+                'accessToken' => $this->str($r['accessToken']      ?? ''),
+                'machine_id'  => $this->str($r['clientIdentifier'] ?? ''),
                 'connections' => $conns,
             ];
         }
@@ -5074,30 +5202,32 @@ final class StreamViewerEndpoint
             $top     = 0;
 
             foreach ($containers as $c) {
-                $cId = substr((string)($c['Id'] ?? ''), 0, 12);
+                $cId = substr($this->str($c['Id'] ?? ''), 0, 12);
                 if ($cId === '' || isset($matched[$cId])) continue;
 
-                $label  = strtolower((string)($c['Image'] ?? '') . ' ' . implode(' ', (array)($c['Names'] ?? [])));
+                $image  = strtolower($this->str($c['Image'] ?? ''));
+                $names  = array_values(array_filter((array)($c['Names'] ?? []), 'is_string'));
+                $label  = $image . ' ' . strtolower(implode(' ', $names));
                 $isType = $srvType !== '' && strpos($label, $srvType) !== false;
                 $other  = false;
                 foreach (self::VALID_TYPES as $t) {
                     if ($t !== $srvType && strpos($label, $t) !== false) $other = true;
                 }
                 $onPort = false;
-                foreach ($c['Ports'] ?? [] as $p) {
-                    if ($port > 0 && ((int)($p['PrivatePort'] ?? 0) === $port || (int)($p['PublicPort'] ?? 0) === $port)) {
+                foreach ((array)($c['Ports'] ?? []) as $p) {
+                    if ($port > 0 && ($this->int($p['PrivatePort'] ?? 0) === $port || $this->int($p['PublicPort'] ?? 0) === $port)) {
                         $onPort = true;
                         break;
                     }
                 }
 
                 $score = $isType ? ($onPort ? 3 : 2) : (($onPort && !$other) ? 1 : 0);
-                if ($isType && $srvType === 'silo' && preg_match('#(?:^|/)silo-server(?:[:@]|$)#', strtolower((string)($c['Image'] ?? '')))) {
+                if ($isType && $srvType === 'silo' && preg_match('#(?:^|/)silo-server(?:[:@]|$)#', $image)) {
                     $score += 2;
                 }
                 if ($score > $top) {
                     $top  = $score;
-                    $best = [$cId, ltrim((string)($c['Names'][0] ?? ''), '/')];
+                    $best = [$cId, ltrim($names[0] ?? '', '/')];
                 }
             }
 
@@ -5147,20 +5277,20 @@ final class StreamViewerEndpoint
             $st = @json_decode($sBody ?: '', true);
             if (!is_array($st)) continue;
 
-            $cpuDelta = ((int)($st['cpu_stats']['cpu_usage']['total_usage'] ?? 0))
-                      - ((int)($st['precpu_stats']['cpu_usage']['total_usage'] ?? 0));
-            $sysDelta = ((int)($st['cpu_stats']['system_cpu_usage'] ?? 0))
-                      - ((int)($st['precpu_stats']['system_cpu_usage'] ?? 0));
+            $cpuDelta = $this->int($st['cpu_stats']['cpu_usage']['total_usage'] ?? 0)
+                      - $this->int($st['precpu_stats']['cpu_usage']['total_usage'] ?? 0);
+            $sysDelta = $this->int($st['cpu_stats']['system_cpu_usage'] ?? 0)
+                      - $this->int($st['precpu_stats']['system_cpu_usage'] ?? 0);
             $cpuPct   = ($sysDelta > 0)
                 ? round(($cpuDelta / $sysDelta) * 100, 1)
                 : 0.0;
 
             $stats   = $st['memory_stats']['stats'] ?? [];
-            $anon    = (int)($stats['anon']   ?? 0);
-            $kernel  = (int)($stats['kernel'] ?? 0);
-            $sock    = (int)($stats['sock']   ?? 0);
+            $anon    = $this->int($stats['anon']   ?? 0);
+            $kernel  = $this->int($stats['kernel'] ?? 0);
+            $sock    = $this->int($stats['sock']   ?? 0);
             $memUsed = $anon + $kernel + $sock;
-            $memLimit = (int)($st['memory_stats']['limit'] ?? 0);
+            $memLimit = $this->int($st['memory_stats']['limit'] ?? 0);
 
             $results[] = [
                 'container'   => $h['info']['name'],
@@ -5202,16 +5332,16 @@ final class StreamViewerEndpoint
         if (!is_array($containers)) return '';
 
         foreach ($containers as $c) {
-            $label = (string)($c['Image'] ?? '') . ' ' . implode(' ', (array)($c['Names'] ?? []));
+            $label = $this->str($c['Image'] ?? '') . ' ' . implode(' ', array_filter((array)($c['Names'] ?? []), 'is_string'));
             if (stripos($label, $type) === false) continue;
 
-            $networks = $c['NetworkSettings']['Networks'] ?? [];
-            $ports    = $c['Ports'] ?? [];
+            $networks = (array)($c['NetworkSettings']['Networks'] ?? []);
+            $ports    = (array)($c['Ports'] ?? []);
 
             $target = 0;
             foreach ($ports as $p) {
-                $privPort = (int)($p['PrivatePort'] ?? 0);
-                $pubPort  = (int)($p['PublicPort']  ?? 0);
+                $privPort = $this->int($p['PrivatePort'] ?? 0);
+                $pubPort  = $this->int($p['PublicPort']  ?? 0);
                 if ($privPort === $port || $pubPort === $port) {
                     $target = $privPort;
                     break;
@@ -5220,8 +5350,8 @@ final class StreamViewerEndpoint
             if ($target <= 0) continue;
 
             foreach ($networks as $net) {
-                $ip = (string)($net['IPAddress'] ?? '');
-                if ($ip !== '' && $ip !== '0.0.0.0') {
+                $ip = $this->str($net['IPAddress'] ?? '');
+                if ($ip !== '0.0.0.0' && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
                     return $scheme . '://' . $ip . ':' . $target;
                 }
             }
@@ -5251,8 +5381,8 @@ final class StreamViewerEndpoint
 
         foreach ($containers as $c) {
 
-            $names = array_map(fn($n) => ltrim((string)$n, '/'), (array)($c['Names'] ?? []));
-            $image = (string)($c['Image'] ?? '');
+            $names = array_map(fn($n) => ltrim($this->str($n), '/'), (array)($c['Names'] ?? []));
+            $image = $this->str($c['Image'] ?? '');
 
             $nameMatch = false;
             foreach ($names as $n) {
@@ -5263,8 +5393,8 @@ final class StreamViewerEndpoint
 
             $port = 0;
             foreach ((array)($c['Ports'] ?? []) as $p) {
-                $privPort = (int)($p['PrivatePort'] ?? 0);
-                $pubPort  = (int)($p['PublicPort']  ?? 0);
+                $privPort = $this->int($p['PrivatePort'] ?? 0);
+                $pubPort  = $this->int($p['PublicPort']  ?? 0);
                 if ($privPort === 32400 || $pubPort === 32400) {
                     $port = $pubPort > 0 ? $pubPort : $privPort;
                     break;
@@ -5274,8 +5404,8 @@ final class StreamViewerEndpoint
 
             $networks = (array)($c['NetworkSettings']['Networks'] ?? []);
             foreach ($networks as $net) {
-                $ip = (string)($net['IPAddress'] ?? '');
-                if ($ip === '' || $ip === '0.0.0.0') continue;
+                $ip = $this->str($net['IPAddress'] ?? '');
+                if ($ip === '0.0.0.0' || !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) continue;
 
                 $machineId = $this->fetchPlexMachineId('http://' . $ip . ':' . $port);
                 $found[] = [

@@ -169,6 +169,7 @@ if (isset($_POST['#apply']) || ($_POST['%23apply'] ?? '') === 'apply') {
     $new_cfg['WIDGET_SHOW_DOCKER']   = $yn($_POST['WIDGET_SHOW_DOCKER']   ?? '1', '1');
     $new_cfg['WIDGET_BW_CAPACITY']   = sv_pick($_POST['WIDGET_BW_CAPACITY'] ?? '1000', SV_BW_CAPS, '1000', $existing['WIDGET_BW_CAPACITY'] ?? null);
     $new_cfg['HEADER_SHOW_BADGE']    = $yn($_POST['HEADER_SHOW_BADGE']    ?? '1', '1');
+    $new_cfg['HEADER_POPUP']         = $yn($_POST['HEADER_POPUP']         ?? '1', '1');
     $new_cfg['WIDGET_SUMMARY_OPEN']  = $yn($_POST['WIDGET_SUMMARY_OPEN']  ?? '0', '0');
     $new_cfg['LIB_SECTIONS_OPEN']    = $yn($_POST['LIB_SECTIONS_OPEN']    ?? '0', '0');
 
@@ -479,6 +480,13 @@ $lightClass   = $sv_light ? ' sv-light' : '';
             <div class="sv-r-field">
               <?= $toggleShow('HEADER_SHOW_BADGE', $cfg['HEADER_SHOW_BADGE'] ?? '1') ?>
               <span class="sv-r-desc">Stream count icon in Unraid header bar</span>
+            </div>
+          </div>
+          <div class="sv-r">
+            <div class="sv-r-label">Header icon popup</div>
+            <div class="sv-r-field">
+              <?= $toggle('HEADER_POPUP', $cfg['HEADER_POPUP'] ?? '1') ?>
+              <span class="sv-r-desc">Clicking the header icon opens the active streams in a popup</span>
             </div>
           </div>
           <div class="sv-r">
@@ -967,6 +975,8 @@ $lightClass   = $sv_light ? ' sv-light' : '';
       <span class="sv-support-sep" aria-hidden="true"></span>
       <a href="https://github.com/Lazaros-Chalkidis/unraid-streamviewer/blob/main/GUIDE.md" class="sv-support-link" target="_blank" rel="noopener">Guide</a>
       <span class="sv-support-sep" aria-hidden="true"></span>
+      <a href="https://forums.unraid.net/topic/201163-plugin-stream-viewer/" class="sv-support-link" target="_blank" rel="noopener">Forum Thread</a>
+      <span class="sv-support-sep" aria-hidden="true"></span>
       <a href="#" id="svCreditsLink" class="sv-support-link">Credits</a>
     </span>
     <span class="sv-version-badge">v<?= htmlspecialchars($plugin_version) ?></span>
@@ -1007,6 +1017,12 @@ $lightClass   = $sv_light ? ' sv-light' : '';
             </a>
             <a href="https://github.com/Lazaros-Chalkidis/unraid-streamviewer/issues" target="_blank" rel="noopener" class="sv-credits-link">
               <i class="fa fa-exclamation-circle"></i><span>Support</span><i class="fa fa-external-link sv-credits-link-ext"></i>
+            </a>
+            <a href="https://github.com/Lazaros-Chalkidis/unraid-streamviewer/blob/main/GUIDE.md" target="_blank" rel="noopener" class="sv-credits-link">
+              <i class="fa fa-book"></i><span>Guide</span><i class="fa fa-external-link sv-credits-link-ext"></i>
+            </a>
+            <a href="https://forums.unraid.net/topic/201163-plugin-stream-viewer/" target="_blank" rel="noopener" class="sv-credits-link">
+              <i class="fa fa-comments"></i><span>Forum Thread</span><i class="fa fa-external-link sv-credits-link-ext"></i>
             </a>
           </div>
         </div>
@@ -1949,6 +1965,7 @@ function resetDefaults() {
             WIDGET_SHOW_DOCKER:'1',
             WIDGET_BW_CAPACITY:'1000',
             HEADER_SHOW_BADGE:'1',
+            HEADER_POPUP:'1',
             LIB_SECTIONS_OPEN:'0',
             TOOL_ALLOW_KILL:'0',
             VERIFY_SSL:'0',

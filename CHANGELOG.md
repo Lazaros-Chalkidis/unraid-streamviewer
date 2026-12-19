@@ -1,6 +1,33 @@
 
 # Stream Viewer
 
+## v2026.12.19
+
+### New
+- Header icon popup. Clicking the stream icon in the Unraid header bar now opens a popup on the page you are on: the active streams, how many users, transcodes and remote viewers there are, the total bandwidth, and buttons to Active Stream/s and the statistics page. On the Dashboard the click takes you to the tile. The setting "Header icon popup" under Widget settings turns it off, and the click then opens the statistics page as before.
+
+### Improvements
+- The settings page has a Forum Thread link at the bottom, between Guide and Credits. It opens the plugin's thread in the Unraid forum.
+- The Credits box has two more links, Guide and Forum Thread.
+
+### Bug Fixes
+- Active Stream/s: the Remote bar always showed 0%. It now counts the streams that come from outside your network.
+- Active Stream/s: after you left the tab, the page kept asking for the container figures every 5 seconds, and every return to the tab made each later refresh ask one more time. Leaving the tab now stops all of it.
+- Active Stream/s: after a return to the tab while something was playing, "No active streams" did not appear when the streams ended.
+- Azure and Gray themes: the Stop button on a stream was drawn as a grey box. It now looks the same as in the other themes.
+- A viewer whose address the media server reports in the form ::ffff:192.168.1.5 was counted on the wrong side: depending on the Unraid version, a local viewer as remote or a remote viewer as local. This affected the statistics and the Remote bar.
+- Viewer locations: a remote viewer whose address is reported in the form ::ffff:8.8.8.8 got no location. The lookup now uses the IPv4 address inside it.
+- Anonymize IPs: an IPv6 address in short form, such as 2001:db8::1, or an address in the form ::ffff:8.8.8.8 was stored as a value that is not an address, so that viewer counted as local and got no location. These are now masked like the others. Plays stored before the update keep the old value.
+- Libraries tab: Recently added was empty the first time the tab was opened, and later it could show the list of the previous sync. It now waits for the sync to finish.
+- Libraries tab: in Recently added the Library column was empty for Jellyfin and Emby items. It now shows the library.
+- Jellyfin and Emby: the resolution of the file is shown as 4k, 1080, 720 and so on, as for Plex, instead of the height of the picture such as 2160 or 800. The Source resolution chart no longer splits one resolution into several slices, also for plays already in the history.
+- Jellyfin and Emby: the subtitle of a stream shows the plain name of the language, Greek, instead of its code, gre, or a long form such as Greek, Modern (1453-).
+- Jellyfin and Emby: a stream showed the first audio track and the first subtitle of the file, even with subtitles turned off. It now shows the audio track and the subtitle the player reports as in use. A player that does not report its choice is shown as before.
+- Libraries tab: a media server that answered with unexpected values could put rows named Array into the libraries and the Recently added list. Such entries are now left out.
+- Two or more Plex servers: two streams could share one bandwidth graph, the same title playing on two servers showed as one row, and opening the Synopsis of one stream could open another as well. Streams are now told apart by their server.
+- A media server, plex.tv or Docker that answered with unexpected values could show the word Array as the version in Test connection, as a server name after the Plex sign-in or as a container name, and could make Stop fail on a Plex stream. Such values are now left out.
+- When a local Jellyfin or Emby stops answering, its address is looked up from its Docker container. That address is now used only when it is an IP address.
+
 ## v2026.12.11
 
 ### New

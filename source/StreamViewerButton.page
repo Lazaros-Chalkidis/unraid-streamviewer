@@ -3,10 +3,12 @@ Title="Active Streams"
 Icon="cast.svg"
 ---
 <?php
-$sv_badge = ((@parse_plugin_cfg('streamviewer', true) ?: [])['HEADER_SHOW_BADGE'] ?? '1') !== '0';
+$sv_cfg   = @parse_plugin_cfg('streamviewer', true) ?: [];
+$sv_badge = ($sv_cfg['HEADER_SHOW_BADGE'] ?? '1') !== '0';
+$sv_popup = ($sv_cfg['HEADER_POPUP'] ?? '1') !== '0';
 $sv_ver   = rawurlencode(trim((string)@file_get_contents('/usr/local/emhttp/plugins/streamviewer/VERSION')) ?: 'dev');
 ?>
 <style>.nav-item.StreamViewerButton:not(.sv-on){display:none}</style>
 <?php if ($sv_badge): ?>
-<script src="/plugins/streamviewer/js/streamviewer-header.js?v=<?= $sv_ver ?>"></script>
+<script src="/plugins/streamviewer/js/streamviewer-header.js?v=<?= $sv_ver ?>" data-popup="<?= $sv_popup ? '1' : '0' ?>"></script>
 <?php endif; ?>

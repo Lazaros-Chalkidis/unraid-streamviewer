@@ -1038,6 +1038,7 @@
   transform: scale(.99);
 }
 .sv-credits-link .fa { font-size: 13px; color: var(--sv-c-text-mid); }
+.sv-credits-link .fa:first-child { width: 13px; text-align: center; }
 .sv-credits-link:hover .fa { color: var(--sv-accent); }
 .sv-credits-link-ext {
   font-size: 9px !important;

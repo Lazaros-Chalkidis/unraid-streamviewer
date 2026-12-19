@@ -4,14 +4,61 @@
    License: GPLv3
    ========================================================================= */
 
+var svHeaderClick = null;
+
 function StreamViewerButton(){
-    location.href = '/Tools/StreamViewerTool';
+    if (svHeaderClick) svHeaderClick(); else location.href = '/Tools/StreamViewerTool';
 }
 
 (function(){
     "use strict";
+    var script = document.currentScript;
+    var query = script && script.src.indexOf('?') > -1 ? script.src.slice(script.src.indexOf('?')) : '';
     var navItem = null;
     var badge = null;
+    var loading = false;
+
+    function show(c){
+        navItem.classList.toggle('sv-on', c > 0);
+        if(c > 0 && badge) badge.textContent = c;
+    }
+
+    function load(tag, attrs, done){
+        var el = document.createElement(tag);
+        for (var k in attrs) el[k] = attrs[k];
+        el.onload = done;
+        el.onerror = function(){ location.href = '/Tools/StreamViewerTool'; };
+        document.head.appendChild(el);
+    }
+
+    function click(){
+        if(!navItem) return;
+        var live = document.getElementById('svtTabLive');
+        if(live){ live.click(); return; }
+
+        var tile = document.getElementById('db-streamviewer');
+        if(tile && tile.offsetParent){
+            tile.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            tile.classList.add('sv-flash');
+            setTimeout(function(){ tile.classList.remove('sv-flash'); }, 1300);
+            return;
+        }
+        if(window.SVPopup){ window.SVPopup.toggle(navItem, show); return; }
+        if(document.getElementById('sv-streams-container')){ location.href = '/Tools/StreamViewerTool#live'; return; }
+        if(loading) return;
+        loading = true;
+
+        var base = '/plugins/streamviewer/';
+        var left = window.SVCore ? 2 : 3;
+        var done = function(){
+            if(--left === 0) window.SVPopup.toggle(navItem, show);
+        };
+        load('link', { rel: 'stylesheet', href: base + 'css/widget.css' + query }, done);
+        if(!window.SVCore) load('script', { src: base + 'js/streamviewer-core.js' + query }, done);
+        load('script', { src: base + 'js/streamviewer-popup.js' + query }, done);
+    }
+
+    if(script && script.getAttribute('data-popup') === '1') svHeaderClick = click;
 
     function setup(){
         navItem = document.querySelector('.nav-item.StreamViewerButton');
@@ -71,9 +118,7 @@ function StreamViewerButton(){
         x.timeout = 5000;
         x.onload = function(){
             try {
-                var c = (JSON.parse(x.responseText).count) || 0;
-                navItem.classList.toggle('sv-on', c > 0);
-                if(c > 0 && badge) badge.textContent = c;
+                show((JSON.parse(x.responseText).count) || 0);
             } catch(e){
                 navItem.classList.remove('sv-on');
             }

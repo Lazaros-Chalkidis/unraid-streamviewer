@@ -545,8 +545,7 @@ function switchTab(tabId) {
 
     if (tabId === 'svtTabLibraries' && !_libLoaded) {
         _libLoaded = true;
-        loadLibraries();
-        loadRecentlyAdded();
+        loadLibraries().always(loadRecentlyAdded);
     }
 
     if (tabId === 'svtTabUsers' && !_usersLoaded) {
@@ -1680,6 +1679,8 @@ function init() {
             }
         })(tabIds[t]);
     }
+
+    if (location.hash === '#live') switchTab('svtTabLive');
 
     if (!_cfg.statsEnabled) return;
 

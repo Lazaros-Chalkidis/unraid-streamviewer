@@ -24,7 +24,7 @@ A real time media stream monitor and statistics tracker for Unraid. View active 
 - Collapsible Synopsis section with thumbnail, description and dominant color tinting from cover art
 - Footer with the total CPU and RAM of the media server containers and the total bandwidth of all streams
 - Warning badge that names the servers that did not answer, each with the reason
-- Stream count icon in the Unraid header bar while something is playing
+- Stream count icon in the Unraid header bar while something is playing. A click opens a popup with the streams, a few totals and buttons to the full pages
 - Last stream shown when nothing is playing (needs watch history)
 - Optional stop button to end a stream directly from the widget
 - Badge Color Theme picker with 12 color options for server name badges
@@ -117,6 +117,7 @@ The Settings tab has four sections. Click a heading to open it.
 | Show Docker stats | Show | CPU, RAM and total bandwidth in the footer |
 | Network bandwidth capacity | 1000 Mbps | Ceiling for the TOTAL BW bar: 50, 100, 200, 500 or 1000 Mbps. Needs Docker stats on |
 | Header stream badge | Show | Stream count icon in the Unraid header bar |
+| Header icon popup | Enabled | Clicking the header icon opens the active streams in a popup. Disabled, the click opens the statistics page |
 | Badge color theme | Default | Server name badge colors, 12 themes |
 
 **Active Stream/s**
@@ -157,7 +158,7 @@ Tofa and Silo are beta. Neither server has a stable release yet, so their API ca
 
 ## Security
 
-- CSRF token (nonce) protection on all API requests with a 4 hour sliding expiration
+- CSRF token (nonce) protection on all API requests with a 4 hour sliding expiration. The header popup gets its token through a POST that the webGUI checks with its own CSRF token
 - Rate limiting (120 requests per minute per IP, the Docker stats poll is not counted)
 - Origin validation blocks cross-origin requests
 - HTTP method restriction (GET/POST only). Stopping a stream, wiping the database, switching a Plex address and testing a connection with a key need POST
@@ -179,30 +180,53 @@ Tofa and Silo are beta. Neither server has a stable release yet, so their API ca
 
 ## Screenshots
 
-The pictures below were taken in March 2026, up to v2026.03.30. Tabs and settings have changed since. The drawings in the [guide](GUIDE.md) show the current layout.
+The pictures below were taken in December 2026 with sample data: invented titles and posters, user names and addresses partly blurred.
 
 **Dashboard Widget**
 
-![Dashboard](screenshots/pc/widget1.png)
-![Dashboard](screenshots/pc/widget2.png)
-![Dashboard](screenshots/pc/widget3.png)
-![Dashboard](screenshots/pc/widget4.png)
+<p><img src="screenshots/pc/widget1.png" alt="Dashboard tile, collapsed" width="635"></p>
+
+<p><img src="screenshots/pc/widget2.png" alt="Dashboard tile, one stream" width="635"></p>
+
+<p><img src="screenshots/pc/widget3.png" alt="Dashboard tile, Synopsis open" width="635"></p>
+
+<p><img src="screenshots/pc/widget4.png" alt="Dashboard tile, two streams" width="635"></p>
+
+**Header Popup**
+
+While something is playing, a play icon with the number of streams sits in the header bar of every webGUI page. A click opens this popup on the page you are on: the streams, the number of users, transcodes and remote viewers, the total bandwidth, and buttons to Active Stream/s and the statistics page. On the Dashboard the click goes to the tile instead, and on the statistics page to Active Stream/s. The Header icon popup setting turns the popup off, and the click then opens the statistics page.
+
+<p><img src="screenshots/pc/header-popup.png" alt="Header popup with three streams" width="569"></p>
 
 **Statistics Tool**
 
-![Statistics](screenshots/pc/statistics-dashboard.png)
-![Statistics](screenshots/pc/statistics-libraries.png)
-![Statistics](screenshots/pc/statistics-users.png)
-![Statistics](screenshots/pc/statistics-history.png)
-![Statistics](screenshots/pc/statistics-graphs.png)
-![Statistics](screenshots/pc/statistics-alerts.png)
+<p><img src="screenshots/pc/statistics-dashboard.png" alt="Statistics, Dashboard tab" width="980"></p>
+
+<p><img src="screenshots/pc/statistics-libraries.png" alt="Statistics, Libraries tab" width="980"></p>
+
+<p><img src="screenshots/pc/statistics-users.png" alt="Statistics, Users tab" width="980"></p>
+
+<p><img src="screenshots/pc/statistics-history.png" alt="Statistics, History tab" width="980"></p>
+
+<p><img src="screenshots/pc/statistics-downloads.png" alt="Statistics, Downloads tab" width="980"></p>
+
+<p><img src="screenshots/pc/statistics-graphs.png" alt="Statistics, Graphs tab, upper half" width="980"></p>
+
+<p><img src="screenshots/pc/statistics-graphs2.png" alt="Statistics, Graphs tab, lower half" width="980"></p>
+
+<p><img src="screenshots/pc/statistics-alerts.png" alt="Statistics, Insights tab" width="980"></p>
+
+<p><img src="screenshots/pc/statistics-active.png" alt="Statistics, Active Stream/s tab" width="980"></p>
 
 **Settings Page**
 
-![Settings](screenshots/pc/settings1.png)
-![Settings](screenshots/pc/settings2.png)
-![Settings](screenshots/pc/settings3.png)
-![Settings](screenshots/pc/settings4.png)
+<p><img src="screenshots/pc/settings1.png" alt="Settings tab" width="836"></p>
+
+<p><img src="screenshots/pc/settings2.png" alt="Plex tab, waiting for the sign-in" width="836"></p>
+
+<p><img src="screenshots/pc/settings3.png" alt="Plex tab, servers found" width="836"></p>
+
+<p><img src="screenshots/pc/settings4.png" alt="Emby tab, connection test" width="836"></p>
 
 ## Development
 
@@ -244,6 +268,7 @@ unraid-streamviewer/
 │   │   ├── streamviewer-live.js
 │   │   ├── streamviewer-tool.js
 │   │   ├── streamviewer-header.js
+│   │   ├── streamviewer-popup.js
 │   │   └── chart.min.js
 │   ├── include/
 │   │   ├── streamviewer_api.php
@@ -284,7 +309,7 @@ unraid-streamviewer/
 | Path | What it is |
 | --- | --- |
 | `StreamViewer.page` | Dashboard tile |
-| `StreamViewerButton.page`, `streamviewer-header.js`, `streamviewer_header.php` | Stream count icon in the header bar |
+| `StreamViewerButton.page`, `streamviewer-header.js`, `streamviewer-popup.js`, `streamviewer_header.php` | Stream count icon in the header bar and its popup |
 | `StreamViewerSettings.page` | Settings page |
 | `StreamViewerTool.page`, `streamviewer-tool.js` | Statistics page |
 | `ViewersSuite.page` | Viewers Suite group in the Tools menu |

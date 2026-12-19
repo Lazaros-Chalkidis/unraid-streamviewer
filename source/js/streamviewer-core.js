@@ -24,6 +24,8 @@ var _failures        = 0;
 var _lastActiveStreams = 0;
 var _dockerPollTimer  = null;
 var _emptyStateEl     = null;
+var _stopped          = false;
+var _wired            = false;
 
 var _bandwidthHistory = {};
 var HISTORY_MAX = 30;
@@ -209,10 +211,10 @@ function sortSessions(sessions) {
     });
 }
 
-function bandwidthKey(s) {
+function rowKey(s) {
     if (!s) return '';
-    return s.session_id
-        || (s.server_name + '|' + (s.session_key || '') + '|' + (s.user || '') + '|' + (s.title || ''));
+    return (parseInt(s.server_id, 10) || 0) + '|' + (s.session_id
+        || (s.server_name + '|' + (s.session_key || '') + '|' + (s.user || '') + '|' + (s.title || '')));
 }
 
 function buildSparkline(history) {
@@ -468,6 +470,7 @@ function renderRow(s) {
         + ' data-server-type="' + esc(s.server_type)      + '"'
         + ' data-server-name="' + esc(s.server_name)      + '"'
         + ' data-session-id="'  + esc(s.session_id  || '') + '"'
+        + ' data-key="'         + esc(rowKey(s))           + '"'
         + ' data-state="'       + esc(s.state       || '') + '"'
         + ' data-quality="'     + esc(s.quality     || '') + '"'
         + ' data-play-type="'   + esc(s.play_type   || '') + '"'
@@ -485,7 +488,7 @@ function renderRow(s) {
                 +   (cfg.showChart
                         ? ('<div class="sv-stream__card-footer">'
                 +           '<span class="sv-stream__sparkline-label">Bandwidth</span>'
-                +           buildSparkline(_bandwidthHistory[bandwidthKey(s)] || [])
+                +           buildSparkline(_bandwidthHistory[rowKey(s)] || [])
                 +           '<span class="sv-stream__bandwidth-now">'
                 +             (s.bandwidth_kbps > 0 ? esc(fmtBitrate(s.bandwidth_kbps)) : '0 kbps')
                 +           '</span>'
@@ -496,7 +499,7 @@ function renderRow(s) {
                 + (cfg.showChart
                     ? ('<div class="sv-stream__chart-row">'
                 +       '<span class="sv-stream__chart-row-label">BW</span>'
-                +       buildSparkline(_bandwidthHistory[bandwidthKey(s)] || [])
+                +       buildSparkline(_bandwidthHistory[rowKey(s)] || [])
                 +       '<span class="sv-stream__bandwidth-now">'
                 +         (s.bandwidth_kbps > 0 ? esc(fmtBitrate(s.bandwidth_kbps)) : '0 kbps')
                 +       '</span>'
@@ -546,7 +549,7 @@ function patchRow(el, s) {
 
     if (_cfg.showChart) {
         var chartEl = el.querySelector('.sv-chart');
-        var newChart = buildSparkline(_bandwidthHistory[bandwidthKey(s)] || []);
+        var newChart = buildSparkline(_bandwidthHistory[rowKey(s)] || []);
         if (chartEl) {
             if (newChart) {
                 var tmp = document.createElement('div');
@@ -689,27 +692,25 @@ function renderStreams(sessions, lastActivity) {
     if (emptyState) emptyState.style.display = 'none';
 
     var existingMap = {};
-    container.querySelectorAll('.sv-stream[data-session-id]').forEach(function(el) {
-        existingMap[el.dataset.sessionId] = el;
+    container.querySelectorAll('.sv-stream[data-key]').forEach(function(el) {
+        existingMap[el.dataset.key] = el;
     });
 
     var openSessions = {};
     container.querySelectorAll('.sv-stream__row3:not(.sv-stream__row3--collapsed)').forEach(function(r) {
         var row = r.closest('.sv-stream');
-        if (row && row.dataset.sessionId) openSessions[row.dataset.sessionId] = true;
+        if (row && row.dataset.key) openSessions[row.dataset.key] = true;
     });
 
-    var newIds = {};
     var fragment = document.createDocumentFragment();
     var needRebindKill = false;
 
     visible.forEach(function(s) {
-        var sid = s.session_id || '';
-        newIds[sid] = true;
+        var key = rowKey(s);
 
-        if (existingMap[sid] && !patchRow(existingMap[sid], s)) {
+        if (existingMap[key] && !patchRow(existingMap[key], s)) {
 
-            fragment.appendChild(existingMap[sid]);
+            fragment.appendChild(existingMap[key]);
         } else {
 
             var tmp = document.createElement('div');
@@ -725,12 +726,10 @@ function renderStreams(sessions, lastActivity) {
     container.innerHTML = '';
     container.appendChild(fragment);
 
-    Object.keys(openSessions).forEach(function(sid) {
-        var row = container.querySelector('.sv-stream[data-session-id="' + sid + '"]');
-        if (row) {
-            var r3 = row.querySelector('.sv-stream__row3');
-            if (r3) r3.classList.remove('sv-stream__row3--collapsed');
-        }
+    container.querySelectorAll('.sv-stream[data-key]').forEach(function(row) {
+        if (!openSessions[row.dataset.key]) return;
+        var r3 = row.querySelector('.sv-stream__row3');
+        if (r3) r3.classList.remove('sv-stream__row3--collapsed');
     });
 
     if (needRebindKill) bindKillButtons(container);
@@ -828,13 +827,11 @@ function doKillSession(btn, row, serverId, sessionId, sessionKey, plexSessionUui
         success: function(data) {
             if (data && data.ok) {
 
-                var killId = sessionId || sessionKey;
-                if (killId) {
-                    _sessions = _sessions.filter(function(s) {
-                        return (s.session_id || s.session_key) !== killId;
-                    });
-                }
                 if (row) {
+                    var killed = row.dataset.key;
+                    _sessions = _sessions.filter(function(s) {
+                        return rowKey(s) !== killed;
+                    });
                     row.style.transition = 'opacity .35s ease, transform .35s ease';
                     row.style.opacity    = '0';
                     row.style.transform  = 'translateX(-8px)';
@@ -1017,12 +1014,34 @@ function fetchDockerStats() {
     });
 }
 
+function liveTotals() {
+    var sessions = _sessions || [];
+    var t = { streams: sessions.length, users: 0, buffering: 0, kbps: 0, flowing: 0, direct: 0, stream: 0, transcode: 0, remote: 0 };
+    var unique = {};
+    for (var i = 0; i < sessions.length; i++) {
+        var s = sessions[i];
+        if (s.bandwidth_kbps > 0) {
+            t.kbps += s.bandwidth_kbps;
+            t.flowing++;
+        }
+        if ((s.state || '').toLowerCase() === 'buffering') t.buffering++;
+        if (s.user) unique[s.user] = true;
+        var pt = (s.play_type || '').toLowerCase();
+        if      (pt === 'direct_play'   || pt === 'direct play')   t.direct++;
+        else if (pt === 'direct_stream' || pt === 'direct stream') t.stream++;
+        else if (pt === 'transcode')                               t.transcode++;
+        if (s.is_remote || s.is_relay) t.remote++;
+    }
+    t.users     = Object.keys(unique).length;
+    t.bandwidth = t.kbps > 0 ? fmtBitrate(t.kbps) : '0 kbps';
+    return t;
+}
+
 function updateLiveOverview(dockerStats) {
     var totalEl = document.getElementById('svll-total-streams');
     if (!totalEl) return;
 
-    var sessions = _sessions || [];
-    var totalStreams = sessions.length;
+    var t = liveTotals();
 
     var cpuPct = 0, memBytes = 0;
     if (Array.isArray(dockerStats)) {
@@ -1032,44 +1051,23 @@ function updateLiveOverview(dockerStats) {
         }
     }
 
-    var totalKbps = 0;
-    var streamsWithFlow = 0;
-    var bufferingCount = 0;
-    var unique = {};
-    var typeCounts = { direct: 0, stream: 0, transcode: 0, remote: 0 };
-    for (var i = 0; i < sessions.length; i++) {
-        var s = sessions[i];
-        if (s.bandwidth_kbps > 0) {
-            totalKbps += s.bandwidth_kbps;
-            streamsWithFlow++;
-        }
-        if ((s.state || '').toLowerCase() === 'buffering') bufferingCount++;
-        if (s.user) unique[s.user] = true;
-        var pt = (s.play_type || '').toLowerCase();
-        if      (pt === 'direct_play'   || pt === 'direct play')   typeCounts.direct++;
-        else if (pt === 'direct_stream' || pt === 'direct stream') typeCounts.stream++;
-        else if (pt === 'transcode')                               typeCounts.transcode++;
-        if (s.is_remote || s.is_relay) typeCounts.remote++;
-    }
-    var uniqueCount = Object.keys(unique).length;
+    var avgKbps = t.flowing > 0 ? Math.round(t.kbps / t.flowing) : 0;
 
-    var avgKbps = streamsWithFlow > 0 ? Math.round(totalKbps / streamsWithFlow) : 0;
-
-    totalEl.textContent = totalStreams.toString();
-    setText('svll-unique-users', uniqueCount.toString());
+    totalEl.textContent = t.streams.toString();
+    setText('svll-unique-users', t.users.toString());
     setText('svll-avg-bitrate', avgKbps > 0 ? fmtBitrate(avgKbps) : '0 kbps');
-    setText('svll-buffering', bufferingCount.toString());
+    setText('svll-buffering', t.buffering.toString());
     setText('svll-total-cpu', cpuPct.toFixed(1) + '%');
     setText('svll-total-ram', memBytes >= 1073741824
         ? (memBytes / 1073741824).toFixed(1) + ' GB'
         : Math.round(memBytes / 1048576) + ' MB');
-    setText('svll-total-bw', totalKbps > 0 ? fmtBitrate(totalKbps) : '0 kbps');
+    setText('svll-total-bw', t.bandwidth);
 
-    var base = Math.max(1, totalStreams);
-    var pctDirect    = (typeCounts.direct    / base) * 100;
-    var pctStream    = (typeCounts.stream    / base) * 100;
-    var pctTranscode = (typeCounts.transcode / base) * 100;
-    var pctRemote    = (typeCounts.remote    / base) * 100;
+    var base = Math.max(1, t.streams);
+    var pctDirect    = (t.direct    / base) * 100;
+    var pctStream    = (t.stream    / base) * 100;
+    var pctTranscode = (t.transcode / base) * 100;
+    var pctRemote    = (t.remote    / base) * 100;
     setPct('svll-bar-direct',    'svll-pct-direct',    pctDirect);
     setPct('svll-bar-stream',    'svll-pct-stream',    pctStream);
     setPct('svll-bar-transcode', 'svll-pct-transcode', pctTranscode);
@@ -1121,6 +1119,7 @@ function renderUnreachable() {
 }
 
 function fetchSessions(onDone) {
+    if (_stopped) return;
     if (Date.now() < _backoffUntil) {
         showRetry();
         if (typeof onDone === 'function') onDone('backoff', null);
@@ -1159,7 +1158,7 @@ function fetchSessions(onDone) {
             var activeKeys = {};
             for (var bi = 0; bi < _sessions.length; bi++) {
                 var s = _sessions[bi];
-                var key = bandwidthKey(s);
+                var key = rowKey(s);
                 if (!key) continue;
                 activeKeys[key] = true;
                 if (!_bandwidthHistory[key]) _bandwidthHistory[key] = [];
@@ -1183,7 +1182,8 @@ function fetchSessions(onDone) {
             updateErrorIndicator(_serverStats);
             updateDockerStats(data.docker_stats || [], data.total_sessions || 0);
             updateLiveOverview(data.docker_stats || []);
-            if (_lastActiveStreams > 0) startDockerPoll(); else stopDockerPoll();
+            if (typeof _opts.onUpdate === 'function') _opts.onUpdate(liveTotals());
+            if (_lastActiveStreams > 0 && !_stopped) startDockerPoll(); else stopDockerPoll();
 
             _initialized = true;
             if (typeof onDone === 'function') onDone(null, data);
@@ -1197,6 +1197,10 @@ function fetchSessions(onDone) {
                 if (!_denied) {
                     _denied = true;
                     setTimeout(function() { fetchSessions(onDone); }, 1000);
+                    return;
+                }
+                if (typeof _opts.onDenied === 'function') {
+                    _opts.onDenied();
                     return;
                 }
                 if (reloadOnce()) {
@@ -1258,6 +1262,7 @@ function startWatchdog() {
 function initVisibilityHandling() {
 
     document.addEventListener('visibilitychange', function() {
+        if (_stopped) return;
         if (document.hidden) {
             stopPolling();
             stopDockerPoll();
@@ -1271,7 +1276,7 @@ function initVisibilityHandling() {
     });
 
     window.addEventListener('focus', function() {
-        if (document.hidden) return;
+        if (document.hidden || _stopped) return;
         var staleMs = (_cfg.refreshInterval || 30000) * 2;
         if (_lastFetchAt > 0 && (Date.now() - _lastFetchAt) > staleMs) {
             _backoffUntil = 0;
@@ -1368,21 +1373,26 @@ function detectTheme() {
 function init() {
     detectTheme();
     _cfg = resolveConfig();
+    _stopped = false;
 
     if (_cfg.noServersConfigured) {
         renderNoServers();
         return;
     }
 
-    wireRefreshBtn(DOM.manualBtn());
-    initVisibilityHandling();
+    if (!_wired) {
+        _wired = true;
+        wireRefreshBtn(DOM.manualBtn());
+        initVisibilityHandling();
+    }
 
     var container  = DOM.container();
-    _emptyStateEl  = DOM.emptyState();
+    _emptyStateEl  = DOM.emptyState() || _emptyStateEl;
     if (container)       container.innerHTML      = buildSkeletons();
     if (_emptyStateEl)   _emptyStateEl.style.display = 'none';
 
-    fetchSessions(function() { startPolling(); });
+    _inFlight = false;
+    fetchSessions(function() { if (!_stopped) startPolling(); });
 }
 
 return {
@@ -1395,7 +1405,9 @@ return {
         }
     },
     stop: function() {
+        _stopped = true;
         stopPolling();
+        stopDockerPoll();
     },
     refresh: function() {
         _backoffUntil = 0;

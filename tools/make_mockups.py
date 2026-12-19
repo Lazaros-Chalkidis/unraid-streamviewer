@@ -134,8 +134,8 @@ def card(x, y, w, c, left, right, kind, title, kill=False):
         out += stop(x + 44, y + 33)
     return out + text(x + (60 if kill else 46), y + 41, title, TXT, 11.5, weight='600')
 
-Q2160, Q1080 = ('2160', TXT), ('1080', TXT)
-SEVERANCE = ([Q2160, ('24.0 Mbps', DIM)], [('JELLYFIN', JF), ('ATTIC', TXT), ('TRANSCODE 4K→720p', TRANS)])
+Q4K, Q1080 = ('4k', TXT), ('1080', TXT)
+SEVERANCE = ([Q4K, ('24.0 Mbps', DIM)], [('JELLYFIN', JF), ('ATTIC', TXT), ('TRANSCODE 4K→720p', TRANS)])
 DUNE = ([Q1080, ('8.4 Mbps', DIM)], [('PLEX', PLEX), ('TOWER', TXT), ('DIRECT PLAY', PLAY)])
 
 os.makedirs(OUT, exist_ok=True)
@@ -181,7 +181,7 @@ for i, t in enumerate(['Local: 192.168.1.10:32400 (plex.direct)', 'Remote: 203.0
 b += button(420, 158, 'Add', EMBY, PLUS, 76)[0]
 b += box(14, 214, 506, 38, SURF, BORDER)
 x = 26
-for label, c, d in [('Apply', EMBY, CHECK), ('Reset to Defaults', MID, None), ('Done', MID, None)]:
+for label, c, d in [('Apply', EMBY, CHECK), ('Clear Form', MID, None), ('Done', MID, None)]:
     s, w = button(x, 222, label, c, d)
     b += s
     x += w + 8
@@ -230,7 +230,7 @@ b += spans(28, 104, [('nikos', TXT, '600'), (' · ', MUTED, 'normal'), ('Firefox
                      (' · ', MUTED, 'normal'), ('10.0.0.3', DIM, 'normal')])
 b += bar(240, 99, 96, .06, TRANS) + text(502, 104, '0:02:51 / 0:50:00 · 48m left', DIM, 9, 'end')
 b += chips(28, 114, [('HEVC → H264', MID), ('10-bit', MID), ('Dolby Vision', JF), ('EAC3 5.1', MID), ('MKV', MID)])
-b += chips(28, 134, [('Sub: gre (SRT)', DIM), ('HW: QSV', EMBY), ('Video Codec Not Supported', ON), ('Buffer: 43%', MID)])
+b += chips(28, 134, [('Sub: Greek (SRT)', DIM), ('HW: QSV', EMBY), ('Video Codec Not Supported', ON), ('Buffer: 43%', MID)])
 b += text(28, 169, 'BW', MUTED, 8, weight='600')
 b += (f'<path d="M48 170l10-3 10 1 10-5 10 2 10-4 10 3 10-2 10 1 10-4 10 2" fill="none" '
       f'stroke="{LIVE}" stroke-width="1.4" stroke-linejoin="round"/>')
@@ -317,7 +317,7 @@ for i, (label, value) in enumerate([('Total plays', '128'), ('Hours watched', '2
     x = 26 + i * 184
     b += box(x, 114, 176, 44, SURF2, BORDER) + text(x + 12, 131, label, DIM, 9.5) + text(x + 12, 149, value, TXT, 13, weight='700')
 for i, (label, part, c) in enumerate([('Direct play', .64, PLAY), ('Direct stream', .09, STREAM),
-                                      ('Transcode', .27, TRANS), ('Remote', .31, '#9c27b0')]):
+                                      ('Transcode', .27, TRANS), ('Remote', .31, '#c62828')]):
     x = 26 + i * 184
     b += text(x, 178, label, DIM, 9.5) + bar(x, 185, 176, part, c, 4) + text(x, 203, f'{round(part * 100)}%', MUTED, 9)
 made.append(('08-statistics-page.svg', svg(780, 228, b, 'The tab bar of the statistics page and its Dashboard tab')))
