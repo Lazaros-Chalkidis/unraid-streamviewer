@@ -337,3 +337,11 @@ Copyright (C) 2026 Stream Viewer Unraid Plugin, Lazaros Chalkidis
 
 Licensed under the GNU General Public License v3.0 or later (GPL-3.0-or-later).
 See the LICENSE file for the full license text.
+
+## Interface translations
+
+Stream Viewer follows the language selected in Unraid. The original English messages are the fallback when a locale or message is missing. To add a language, copy `source/locales/es_ES.json` to the corresponding locale code and translate the values. Keep the English keys and named placeholders (such as `{server}`) intact. The catalogue is included automatically by `build.sh`.
+
+Use `sv_t` for PHP messages and `sv_e` for escaped HTML. JavaScript uses `SVI18n.t` and `SVI18n.e` in the same way. Keep status values, API keys, server names and media metadata separate from translated interface labels.
+
+Run `node --test tests/*.test.js` to check translations and popup positioning.

@@ -24,35 +24,35 @@ var BOX_HTML = ''
     + '<div class="sv-pop__head">'
     +   '<img class="sv-pop__icon" src="/plugins/streamviewer/img/streamviewer.png" alt="">'
     +   '<span class="sv-pop__title">Stream Viewer</span>'
-    +   '<span class="sv-badge-streams" title="Active streams">'
+    +   ("<span class=\"sv-badge-streams\" title=\"" + SVI18n.e("Active streams") + "\">")
     +     '<span class="sv-badge-dot sv-badge-dot--idle" id="sv-badge-dot" aria-hidden="true"></span>'
     +     '<span id="sv-badge-count">0</span>'
-    +     '<span class="sv-badge-label">Stream/s</span>'
+    +     ("<span class=\"sv-badge-label\">" + SVI18n.e("Stream/s") + "</span>")
     +   '</span>'
     +   '<span class="sv-pop__ctl">'
-    +     '<a id="sv-manual-refresh" href="#" title="Refresh streams" aria-label="Refresh streams"><i class="fa fa-fw fa-refresh control" aria-hidden="true"></i></a>'
-    +     '<a href="/Settings/StreamViewerSettings" title="Stream Viewer Settings" aria-label="Stream Viewer Settings"><i class="fa fa-fw fa-cog" aria-hidden="true"></i></a>'
-    +     '<a id="sv-pop-close" href="#" title="Close" aria-label="Close"><i class="fa fa-fw fa-times" aria-hidden="true"></i></a>'
+    +     ("<a id=\"sv-manual-refresh\" href=\"#\" title=\"" + SVI18n.e("Refresh streams") + "\" aria-label=\"" + SVI18n.e("Refresh streams") + "\"><i class=\"fa fa-fw fa-refresh control\" aria-hidden=\"true\"></i></a>")
+    +     ("<a href=\"/Settings/StreamViewerSettings\" title=\"" + SVI18n.e("Stream Viewer Settings") + "\" aria-label=\"" + SVI18n.e("Stream Viewer Settings") + "\"><i class=\"fa fa-fw fa-cog\" aria-hidden=\"true\"></i></a>")
+    +     ("<a id=\"sv-pop-close\" href=\"#\" title=\"" + SVI18n.e("Close") + "\" aria-label=\"" + SVI18n.e("Close") + "\"><i class=\"fa fa-fw fa-times\" aria-hidden=\"true\"></i></a>")
     +   '</span>'
     + '</div>'
     + '<div class="sv-pop__stats">'
-    +   '<div class="sv-pop__stat"><b id="sv-pop-users">0</b><span>Users</span></div>'
-    +   '<div class="sv-pop__stat"><b id="sv-pop-transcode">0</b><span>Transcoding</span></div>'
-    +   '<div class="sv-pop__stat"><b id="sv-pop-remote">0</b><span>Remote</span></div>'
-    +   '<div class="sv-pop__stat"><b id="sv-pop-bw">0 kbps</b><span>Bandwidth</span></div>'
+    +   ("<div class=\"sv-pop__stat\"><b id=\"sv-pop-users\">0</b><span>" + SVI18n.e("Users") + "</span></div>")
+    +   ("<div class=\"sv-pop__stat\"><b id=\"sv-pop-transcode\">0</b><span>" + SVI18n.e("Transcoding") + "</span></div>")
+    +   ("<div class=\"sv-pop__stat\"><b id=\"sv-pop-remote\">0</b><span>" + SVI18n.e("Remote") + "</span></div>")
+    +   ("<div class=\"sv-pop__stat\"><b id=\"sv-pop-bw\">0 kbps</b><span>" + SVI18n.e("Bandwidth") + "</span></div>")
     + '</div>'
     + '<div class="sv-body sv-pop__body">'
-    +   '<div id="sv-streams-container" class="sv-streams" role="list" aria-live="polite" aria-label="Active streams">'
+    +   ("<div id=\"sv-streams-container\" class=\"sv-streams\" role=\"list\" aria-live=\"polite\" aria-label=\"" + SVI18n.e("Active streams") + "\">")
     +     '<div class="sv-empty-state" id="sv-empty-state">'
     +       '<i class="fa fa-circle-o sv-empty-icon" aria-hidden="true"></i>'
-    +       '<span>No active streams</span>'
+    +       ("<span>" + SVI18n.e("No active streams") + "</span>")
     +       '<span class="sv-last-activity" id="sv-last-activity" style="display:none;"></span>'
     +     '</div>'
     +   '</div>'
     +   '<div class="sv-footer">'
     +     '<div class="sv-footer-left">'
     +       '<span class="sv-docker-stats" id="sv-docker-stats"></span>'
-    +       '<span class="sv-err-badge" id="sv-err-badge" style="display:none;" title="One or more servers unreachable">'
+    +       ("<span class=\"sv-err-badge\" id=\"sv-err-badge\" style=\"display:none;\" title=\"" + SVI18n.e("One or more servers unreachable") + "\">")
     +         '<i class="fa fa-exclamation-triangle" aria-hidden="true"></i>'
     +         '<span id="sv-err-count">0</span>'
     +       '</span>'
@@ -65,8 +65,8 @@ var BOX_HTML = ''
     +   '</div>'
     + '</div>'
     + '<div class="sv-pop__links">'
-    +   '<a href="/Tools/StreamViewerTool#live"><i class="fa fa-play-circle" aria-hidden="true"></i> Active Stream/s</a>'
-    +   '<a href="/Tools/StreamViewerTool"><i class="fa fa-bar-chart" aria-hidden="true"></i> Statistics</a>'
+    +   ("<a href=\"/Tools/StreamViewerTool#live\"><i class=\"fa fa-play-circle\" aria-hidden=\"true\"></i> " + SVI18n.e("Active Stream/s") + "</a>")
+    +   ("<a href=\"/Tools/StreamViewerTool\"><i class=\"fa fa-bar-chart\" aria-hidden=\"true\"></i> " + SVI18n.e("Statistics") + "</a>")
     + '</div>';
 
 var MODAL_HTML = ''
@@ -76,11 +76,11 @@ var MODAL_HTML = ''
     +       '<div class="sv-w-confirm-icon">'
     +         '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#e5a00d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'
     +       '</div>'
-    +       '<div class="sv-w-confirm-title" id="svWidgetConfirmTitle">Stop stream</div>'
+    +       ("<div class=\"sv-w-confirm-title\" id=\"svWidgetConfirmTitle\">" + SVI18n.e("Stop stream") + "</div>")
     +       '<div class="sv-w-confirm-msg" id="svWidgetConfirmMsg"></div>'
     +     '</div>'
     +     '<div class="sv-w-confirm-footer">'
-    +       '<button type="button" class="sv-w-confirm-cancel" id="svWidgetConfirmCancel">Cancel</button>'
+    +       ("<button type=\"button\" class=\"sv-w-confirm-cancel\" id=\"svWidgetConfirmCancel\">" + SVI18n.e("Cancel") + "</button>")
     +       '<button type="button" class="sv-w-confirm-ok" id="svWidgetConfirmOk">OK</button>'
     +     '</div>'
     +   '</div>'
@@ -97,7 +97,7 @@ function build() {
     _box.className = 'sv-pop';
     _box.tabIndex = -1;
     _box.setAttribute('role', 'dialog');
-    _box.setAttribute('aria-label', 'Active streams');
+    _box.setAttribute('aria-label', SVI18n.t("Active streams"));
     _box.innerHTML = BOX_HTML;
     document.body.appendChild(_box);
 

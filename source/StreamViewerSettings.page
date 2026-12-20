@@ -3,6 +3,9 @@ Icon="img/streamviewer.png"
 Title="Stream Viewer Settings"
 ---
 <?php
+require_once '/usr/local/emhttp/plugins/streamviewer/include/streamviewer_i18n.php';
+sv_i18n_init($locale ?? '');
+
 /* ============================================================================
    STREAM VIEWER
    Copyright (C) 2026 Lazaros Chalkidis
@@ -113,7 +116,7 @@ if (isset($_POST['#apply']) || ($_POST['%23apply'] ?? '') === 'apply') {
         $token   = $sanitize_token($_POST["SERVER{$i}_TOKEN"] ?? '');
 
         if ($url === '' && trim((string)($_POST["SERVER{$i}_URL"] ?? '')) !== '') {
-            $errors[] = ($name !== '' ? $name : "Server {$i}") . ': the URL is not valid';
+            $errors[] = ($name !== '' ? $name : "Server {$i}") . sv_t(': the URL is not valid');
         }
 
         $from = (int)($_POST["SERVER{$i}_FROM"] ?? 0);
@@ -202,11 +205,11 @@ if (isset($_POST['#apply']) || ($_POST['%23apply'] ?? '') === 'apply') {
 
     $statsDir = StreamViewerEndpoint::statsDirOrNull($_POST['STATS_DB_PATH'] ?? '');
     if ($statsDir === null) {
-        $errors[] = 'The database path must be a folder under /mnt';
+        $errors[] = sv_t('The database path must be a folder under /mnt');
     } elseif ($new_cfg['STATS_ENABLED'] === '1'
               && $statsDir !== StreamViewerEndpoint::statsDirOrNull($existing['STATS_DB_PATH'] ?? '')
               && !StreamViewerEndpoint::onMountedDisk($statsDir)) {
-        $errors[] = 'The database path is not on a mounted share or pool';
+        $errors[] = sv_t('The database path is not on a mounted share or pool');
     }
     $new_cfg['STATS_DB_PATH'] = $statsDir ?? '/mnt/user/appdata/Stream-Viewer';
 
@@ -227,7 +230,7 @@ if (isset($_POST['#apply']) || ($_POST['%23apply'] ?? '') === 'apply') {
             $ini .= "{$k}=\"" . StreamViewerEndpoint::iniValue($v) . "\"\n";
         }
         $written = StreamViewerEndpoint::writeCfgFile($ini);
-        if (!$written) $errors[] = 'Could not write the config file';
+        if (!$written) $errors[] = sv_t('Could not write the config file');
     }
 
     if ($written) {
@@ -292,7 +295,7 @@ $lightClass   = $sv_light ? ' sv-light' : '';
 
   <div class="sv-tabs" id="svTopTabs">
     <div class="sv-tab<?= $active_tab === 'widget'   ? ' active' : '' ?>" id="svTabWidget"   role="button" tabindex="0">
-      <span class="sv-tabicon">▦</span> Settings
+      <span class="sv-tabicon">▦</span> <?= sv_e('Settings') ?>
     </div>
     <div class="sv-tab<?= $active_tab === 'plex'     ? ' active' : '' ?>" id="svTabPlex"     role="button" tabindex="0">
       <span class="sv-tabicon" style="color:#e5a00d;">▶</span> Plex
@@ -321,7 +324,7 @@ $lightClass   = $sv_light ? ' sv-light' : '';
           $isOn = ((string)($val ?? $default)) === '1';
           $checked = $isOn ? ' checked' : '';
           $txtClass = $isOn ? 'on' : 'off';
-          $txtLabel = $isOn ? $onLabel : $offLabel;
+          $txtLabel = sv_e($isOn ? $onLabel : $offLabel);
           return '<input type="hidden" name="' . $name . '" value="' . ($isOn ? '1' : '0') . '">'
               . '<label class="sv-toggle"><input type="checkbox" data-sv-toggle="' . $name . '"' . $checked . '>'
               . '<span class="sv-toggle-track"></span></label>'
@@ -335,27 +338,27 @@ $lightClass   = $sv_light ? ' sv-light' : '';
 
       <div class="sv-sec" id="svSecWidget">
         <div class="sv-sec-hd">
-          <span>Widget settings</span>
-          <span class="sv-pill">Widget layout</span>
+          <span><?= sv_e('Widget settings') ?></span>
+          <span class="sv-pill"><?= sv_e('Widget layout') ?></span>
           <span class="sv-sec-arrow">&#9650;</span>
         </div>
         <div class="sv-sec-bd">
           <div class="sv-r">
-            <div class="sv-r-label">Automatic refresh</div>
+            <div class="sv-r-label"><?= sv_e('Automatic refresh') ?></div>
             <div class="sv-r-field">
               <?= $toggle('REFRESH_ENABLED', $cfg['REFRESH_ENABLED'] ?? '1', '1') ?>
-              <span class="sv-r-desc">Poll servers for new stream data</span>
+              <span class="sv-r-desc"><?= sv_e('Poll servers for new stream data') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Refresh interval</div>
+            <div class="sv-r-label"><?= sv_e('Refresh interval') ?></div>
             <div class="sv-r-field">
               <select name="REFRESH_INTERVAL" class="sv-select">
                 <?= sv_kept_option($cfg, 'REFRESH_INTERVAL', SV_INTERVALS, 's') ?>
                 <?= mk_option($cfg['REFRESH_INTERVAL'] ?? '30', '5',   _('5s')) ?>
                 <?= mk_option($cfg['REFRESH_INTERVAL'] ?? '30', '10',  _('10s')) ?>
                 <?= mk_option($cfg['REFRESH_INTERVAL'] ?? '30', '20',  _('20s')) ?>
-                <?= mk_option($cfg['REFRESH_INTERVAL'] ?? '30', '30',  _('30s - Default')) ?>
+                <?= mk_option($cfg['REFRESH_INTERVAL'] ?? '30', '30',  sv_option('30s - Default')) ?>
                 <?= mk_option($cfg['REFRESH_INTERVAL'] ?? '30', '50',  _('50s')) ?>
                 <?= mk_option($cfg['REFRESH_INTERVAL'] ?? '30', '80',  _('80s')) ?>
                 <?= mk_option($cfg['REFRESH_INTERVAL'] ?? '30', '100', _('100s')) ?>
@@ -364,105 +367,105 @@ $lightClass   = $sv_light ? ' sv-light' : '';
                 <?= mk_option($cfg['REFRESH_INTERVAL'] ?? '30', '250', _('250s')) ?>
                 <?= mk_option($cfg['REFRESH_INTERVAL'] ?? '30', '300', _('300s')) ?>
               </select>
-              <span class="sv-r-desc">How often to poll</span>
+              <span class="sv-r-desc"><?= sv_e('How often to poll') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Max streams shown</div>
+            <div class="sv-r-label"><?= sv_e('Max streams shown') ?></div>
             <div class="sv-r-field">
               <select name="WIDGET_MAX_STREAMS" class="sv-select">
                 <?= sv_kept_option($cfg, 'WIDGET_MAX_STREAMS', SV_MAX_STREAMS, '') ?>
-                <?= mk_option($cfg['WIDGET_MAX_STREAMS'] ?? '10', '0',  _('All')) ?>
+                <?= mk_option($cfg['WIDGET_MAX_STREAMS'] ?? '10', '0',  sv_option('All')) ?>
                 <?= mk_option($cfg['WIDGET_MAX_STREAMS'] ?? '10', '5',  _('5')) ?>
-                <?= mk_option($cfg['WIDGET_MAX_STREAMS'] ?? '10', '10', _('10 - Default')) ?>
+                <?= mk_option($cfg['WIDGET_MAX_STREAMS'] ?? '10', '10', sv_option('10 - Default')) ?>
                 <?= mk_option($cfg['WIDGET_MAX_STREAMS'] ?? '10', '20', _('20')) ?>
                 <?= mk_option($cfg['WIDGET_MAX_STREAMS'] ?? '10', '50', _('50')) ?>
               </select>
-              <span class="sv-r-desc">All = Unlimited</span>
+              <span class="sv-r-desc"><?= sv_e('All = Unlimited') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Media summary default state</div>
+            <div class="sv-r-label"><?= sv_e('Media summary default state') ?></div>
             <div class="sv-r-field">
               <select name="WIDGET_SUMMARY_OPEN" class="sv-select">
-                <?= mk_option($cfg['WIDGET_SUMMARY_OPEN'] ?? '0', '0', _('Collapsed - Default')) ?>
-                <?= mk_option($cfg['WIDGET_SUMMARY_OPEN'] ?? '0', '1', _('Expanded')) ?>
+                <?= mk_option($cfg['WIDGET_SUMMARY_OPEN'] ?? '0', '0', sv_option('Collapsed - Default')) ?>
+                <?= mk_option($cfg['WIDGET_SUMMARY_OPEN'] ?? '0', '1', sv_option('Expanded')) ?>
               </select>
-              <span class="sv-r-desc">When streams load</span>
+              <span class="sv-r-desc"><?= sv_e('When streams load') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Allow killing sessions</div>
+            <div class="sv-r-label"><?= sv_e('Allow killing sessions') ?></div>
             <div class="sv-r-field">
               <?= $toggle('TOOL_ALLOW_KILL', $cfg['TOOL_ALLOW_KILL'] ?? '0', '0') ?>
-              <span class="sv-r-warn">Forcibly disconnects users</span>
+              <span class="sv-r-warn"><?= sv_e('Forcibly disconnects users') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Show device</div>
+            <div class="sv-r-label"><?= sv_e('Show device') ?></div>
             <div class="sv-r-field">
               <?= $toggleShow('WIDGET_SHOW_DEVICE', $cfg['WIDGET_SHOW_DEVICE'] ?? '1') ?>
-              <span class="sv-r-desc">Client device name</span>
+              <span class="sv-r-desc"><?= sv_e('Client device name') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Show IP address</div>
+            <div class="sv-r-label"><?= sv_e('Show IP address') ?></div>
             <div class="sv-r-field">
               <?= $toggleShow('WIDGET_SHOW_IP', $cfg['WIDGET_SHOW_IP'] ?? '1') ?>
-              <span class="sv-r-desc">Disable for privacy on shared screens</span>
+              <span class="sv-r-desc"><?= sv_e('Disable for privacy on shared screens') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Show progress bar</div>
+            <div class="sv-r-label"><?= sv_e('Show progress bar') ?></div>
             <div class="sv-r-field">
               <?= $toggleShow('WIDGET_SHOW_PROGRESS', $cfg['WIDGET_SHOW_PROGRESS'] ?? '1') ?>
-              <span class="sv-r-desc">Playback position bar</span>
+              <span class="sv-r-desc"><?= sv_e('Playback position bar') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Show quality / bitrate</div>
+            <div class="sv-r-label"><?= sv_e('Show quality / bitrate') ?></div>
             <div class="sv-r-field">
               <?= $toggleShow('WIDGET_SHOW_QUALITY', $cfg['WIDGET_SHOW_QUALITY'] ?? '1') ?>
-              <span class="sv-r-desc">Resolution and live bitrate</span>
+              <span class="sv-r-desc"><?= sv_e('Resolution and live bitrate') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Show transcode info</div>
+            <div class="sv-r-label"><?= sv_e('Show transcode info') ?></div>
             <div class="sv-r-field">
               <?= $toggleShow('WIDGET_SHOW_TRANSCODE', $cfg['WIDGET_SHOW_TRANSCODE'] ?? '1') ?>
-              <span class="sv-r-desc">Direct play, direct stream or transcode</span>
+              <span class="sv-r-desc"><?= sv_e('Direct play, direct stream or transcode') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Show technical details</div>
+            <div class="sv-r-label"><?= sv_e('Show technical details') ?></div>
             <div class="sv-r-field">
               <?= $toggleShow('WIDGET_SHOW_DETAILS', $cfg['WIDGET_SHOW_DETAILS'] ?? '1') ?>
-              <span class="sv-r-desc">Codec, HDR, audio, container, subs, hardware</span>
+              <span class="sv-r-desc"><?= sv_e('Codec, HDR, audio, container, subs, hardware') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Show media summary</div>
+            <div class="sv-r-label"><?= sv_e('Show media summary') ?></div>
             <div class="sv-r-field">
               <?= $toggleShow('WIDGET_SHOW_SUMMARY', $cfg['WIDGET_SHOW_SUMMARY'] ?? '1') ?>
-              <span class="sv-r-desc">Thumbnail and description</span>
+              <span class="sv-r-desc"><?= sv_e('Thumbnail and description') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Show bandwidth chart</div>
+            <div class="sv-r-label"><?= sv_e('Show bandwidth chart') ?></div>
             <div class="sv-r-field">
               <?= $toggleShow('WIDGET_SHOW_CHART', $cfg['WIDGET_SHOW_CHART'] ?? '1') ?>
-              <span class="sv-r-desc">Mini bandwidth chart in each stream</span>
+              <span class="sv-r-desc"><?= sv_e('Mini bandwidth chart in each stream') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Show Docker stats</div>
+            <div class="sv-r-label"><?= sv_e('Show Docker stats') ?></div>
             <div class="sv-r-field">
               <?= $toggleShow('WIDGET_SHOW_DOCKER', $cfg['WIDGET_SHOW_DOCKER'] ?? '1') ?>
-              <span class="sv-r-desc">CPU/RAM/Total BW in footer</span>
+              <span class="sv-r-desc"><?= sv_e('CPU/RAM/Total BW in footer') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Network bandwidth capacity</div>
+            <div class="sv-r-label"><?= sv_e('Network bandwidth capacity') ?></div>
             <div class="sv-r-field">
               <select name="WIDGET_BW_CAPACITY" class="sv-select">
                 <?= sv_kept_option($cfg, 'WIDGET_BW_CAPACITY', SV_BW_CAPS, ' Mbps') ?>
@@ -470,27 +473,27 @@ $lightClass   = $sv_light ? ' sv-light' : '';
                 <?= mk_option($cfg['WIDGET_BW_CAPACITY'] ?? '1000', '100',  _('100 Mbps')) ?>
                 <?= mk_option($cfg['WIDGET_BW_CAPACITY'] ?? '1000', '200',  _('200 Mbps')) ?>
                 <?= mk_option($cfg['WIDGET_BW_CAPACITY'] ?? '1000', '500',  _('500 Mbps')) ?>
-                <?= mk_option($cfg['WIDGET_BW_CAPACITY'] ?? '1000', '1000', _('1000 Mbps - Default')) ?>
+                <?= mk_option($cfg['WIDGET_BW_CAPACITY'] ?? '1000', '1000', sv_option('1000 Mbps - Default')) ?>
               </select>
-              <span class="sv-r-desc">Ceiling for the TOTAL BW bar, needs Docker stats on</span>
+              <span class="sv-r-desc"><?= sv_e('Ceiling for the TOTAL BW bar, needs Docker stats on') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Header stream badge</div>
+            <div class="sv-r-label"><?= sv_e('Header stream badge') ?></div>
             <div class="sv-r-field">
               <?= $toggleShow('HEADER_SHOW_BADGE', $cfg['HEADER_SHOW_BADGE'] ?? '1') ?>
-              <span class="sv-r-desc">Stream count icon in Unraid header bar</span>
+              <span class="sv-r-desc"><?= sv_e('Stream count icon in Unraid header bar') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Header icon popup</div>
+            <div class="sv-r-label"><?= sv_e('Header icon popup') ?></div>
             <div class="sv-r-field">
               <?= $toggle('HEADER_POPUP', $cfg['HEADER_POPUP'] ?? '1') ?>
-              <span class="sv-r-desc">Clicking the header icon opens the active streams in a popup</span>
+              <span class="sv-r-desc"><?= sv_e('Clicking the header icon opens the active streams in a popup') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Badge color theme<span class="sv-r-label-desc">Server name badge colors</span></div>
+            <div class="sv-r-label"><?= sv_e('Badge color theme') ?><span class="sv-r-label-desc"><?= sv_e('Server name badge colors') ?></span></div>
             <div class="sv-r-field" style="padding:6px 16px;">
               <?php
               $badgeTheme = (string)($cfg['BADGE_THEME'] ?? 'default');
@@ -515,8 +518,8 @@ $lightClass   = $sv_light ? ' sv-light' : '';
                 <label class="sv-badge-theme-opt<?= $sel ? ' sv-badge-theme-opt--sel' : '' ?>" data-theme="<?= $key ?>">
                   <input type="radio" name="_sv_badge_theme" value="<?= $key ?>"<?= $sel ? ' checked' : '' ?>>
                   <span class="sv-badge-theme-radio"></span>
-                  <span class="sv-badge-theme-b" style="background:<?= $t['bg'] ?>;color:<?= $t['c'] ?>;border:<?= $t['br'] ?>;">NAME</span>
-                  <span class="sv-badge-theme-name"><?= $t['label'] ?></span>
+                  <span class="sv-badge-theme-b" style="background:<?= $t['bg'] ?>;color:<?= $t['c'] ?>;border:<?= $t['br'] ?>;"><?= sv_e('NAME') ?></span>
+                  <span class="sv-badge-theme-name"><?= sv_e($t['label']) ?></span>
                 </label>
                 <?php endforeach; ?>
               </div>
@@ -527,24 +530,24 @@ $lightClass   = $sv_light ? ' sv-light' : '';
 
       <div class="sv-sec closed" id="svSecLive">
         <div class="sv-sec-hd">
-          <span>Active Stream/s</span>
-          <span class="sv-pill">Active Stream/s tab on Statistics page</span>
+          <span><?= sv_e('Active Stream/s') ?></span>
+          <span class="sv-pill"><?= sv_e('Active Stream/s tab on Statistics page') ?></span>
           <span class="sv-sec-arrow">&#9650;</span>
         </div>
         <div class="sv-sec-bd">
           <div class="sv-r">
-            <div class="sv-r-label">Automatic refresh</div>
+            <div class="sv-r-label"><?= sv_e('Automatic refresh') ?></div>
             <div class="sv-r-field">
               <?= $toggle('LIVE_REFRESH_ENABLED', $cfg['LIVE_REFRESH_ENABLED'] ?? '1', '1') ?>
-              <span class="sv-r-desc">Poll servers for new stream data</span>
+              <span class="sv-r-desc"><?= sv_e('Poll servers for new stream data') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Refresh interval</div>
+            <div class="sv-r-label"><?= sv_e('Refresh interval') ?></div>
             <div class="sv-r-field">
               <select name="LIVE_REFRESH_INTERVAL" class="sv-select">
                 <?= sv_kept_option($cfg, 'LIVE_REFRESH_INTERVAL', SV_INTERVALS, 's') ?>
-                <?= mk_option($cfg['LIVE_REFRESH_INTERVAL'] ?? '5', '5',   _('5s - Default')) ?>
+                <?= mk_option($cfg['LIVE_REFRESH_INTERVAL'] ?? '5', '5',   sv_option('5s - Default')) ?>
                 <?= mk_option($cfg['LIVE_REFRESH_INTERVAL'] ?? '5', '10',  _('10s')) ?>
                 <?= mk_option($cfg['LIVE_REFRESH_INTERVAL'] ?? '5', '20',  _('20s')) ?>
                 <?= mk_option($cfg['LIVE_REFRESH_INTERVAL'] ?? '5', '30',  _('30s')) ?>
@@ -556,88 +559,88 @@ $lightClass   = $sv_light ? ' sv-light' : '';
                 <?= mk_option($cfg['LIVE_REFRESH_INTERVAL'] ?? '5', '250', _('250s')) ?>
                 <?= mk_option($cfg['LIVE_REFRESH_INTERVAL'] ?? '5', '300', _('300s')) ?>
               </select>
-              <span class="sv-r-desc">How often to poll</span>
+              <span class="sv-r-desc"><?= sv_e('How often to poll') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Max streams shown</div>
+            <div class="sv-r-label"><?= sv_e('Max streams shown') ?></div>
             <div class="sv-r-field">
               <select name="LIVE_MAX_STREAMS" class="sv-select">
                 <?= sv_kept_option($cfg, 'LIVE_MAX_STREAMS', SV_MAX_STREAMS, '') ?>
-                <?= mk_option($cfg['LIVE_MAX_STREAMS'] ?? '0', '0',  _('All - Default')) ?>
+                <?= mk_option($cfg['LIVE_MAX_STREAMS'] ?? '0', '0',  sv_option('All - Default')) ?>
                 <?= mk_option($cfg['LIVE_MAX_STREAMS'] ?? '0', '5',  _('5')) ?>
                 <?= mk_option($cfg['LIVE_MAX_STREAMS'] ?? '0', '10', _('10')) ?>
                 <?= mk_option($cfg['LIVE_MAX_STREAMS'] ?? '0', '20', _('20')) ?>
                 <?= mk_option($cfg['LIVE_MAX_STREAMS'] ?? '0', '50', _('50')) ?>
               </select>
-              <span class="sv-r-desc">All = Unlimited</span>
+              <span class="sv-r-desc"><?= sv_e('All = Unlimited') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Allow killing sessions</div>
+            <div class="sv-r-label"><?= sv_e('Allow killing sessions') ?></div>
             <div class="sv-r-field">
               <?= $toggle('LIVE_ALLOW_KILL', $cfg['LIVE_ALLOW_KILL'] ?? '0', '0') ?>
-              <span class="sv-r-warn">Forcibly disconnects users</span>
+              <span class="sv-r-warn"><?= sv_e('Forcibly disconnects users') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Show device</div>
+            <div class="sv-r-label"><?= sv_e('Show device') ?></div>
             <div class="sv-r-field">
               <?= $toggleShow('LIVE_SHOW_DEVICE', $cfg['LIVE_SHOW_DEVICE'] ?? '1') ?>
-              <span class="sv-r-desc">Client device name</span>
+              <span class="sv-r-desc"><?= sv_e('Client device name') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Show IP address</div>
+            <div class="sv-r-label"><?= sv_e('Show IP address') ?></div>
             <div class="sv-r-field">
               <?= $toggleShow('LIVE_SHOW_IP', $cfg['LIVE_SHOW_IP'] ?? '1') ?>
-              <span class="sv-r-desc">Disable for privacy on shared screens</span>
+              <span class="sv-r-desc"><?= sv_e('Disable for privacy on shared screens') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Show progress bar</div>
+            <div class="sv-r-label"><?= sv_e('Show progress bar') ?></div>
             <div class="sv-r-field">
               <?= $toggleShow('LIVE_SHOW_PROGRESS', $cfg['LIVE_SHOW_PROGRESS'] ?? '1') ?>
-              <span class="sv-r-desc">Playback position bar</span>
+              <span class="sv-r-desc"><?= sv_e('Playback position bar') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Show quality / bitrate</div>
+            <div class="sv-r-label"><?= sv_e('Show quality / bitrate') ?></div>
             <div class="sv-r-field">
               <?= $toggleShow('LIVE_SHOW_QUALITY', $cfg['LIVE_SHOW_QUALITY'] ?? '1') ?>
-              <span class="sv-r-desc">Resolution and live bitrate</span>
+              <span class="sv-r-desc"><?= sv_e('Resolution and live bitrate') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Show transcode info</div>
+            <div class="sv-r-label"><?= sv_e('Show transcode info') ?></div>
             <div class="sv-r-field">
               <?= $toggleShow('LIVE_SHOW_TRANSCODE', $cfg['LIVE_SHOW_TRANSCODE'] ?? '1') ?>
-              <span class="sv-r-desc">Direct play, direct stream or transcode</span>
+              <span class="sv-r-desc"><?= sv_e('Direct play, direct stream or transcode') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Show technical details</div>
+            <div class="sv-r-label"><?= sv_e('Show technical details') ?></div>
             <div class="sv-r-field">
               <?= $toggleShow('LIVE_SHOW_DETAILS', $cfg['LIVE_SHOW_DETAILS'] ?? '1') ?>
-              <span class="sv-r-desc">Codec, HDR, audio, container, subs, hardware</span>
+              <span class="sv-r-desc"><?= sv_e('Codec, HDR, audio, container, subs, hardware') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Show media summary</div>
+            <div class="sv-r-label"><?= sv_e('Show media summary') ?></div>
             <div class="sv-r-field">
               <?= $toggleShow('LIVE_SHOW_SUMMARY', $cfg['LIVE_SHOW_SUMMARY'] ?? '1') ?>
-              <span class="sv-r-desc">Description under each stream</span>
+              <span class="sv-r-desc"><?= sv_e('Description under each stream') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Show bandwidth chart</div>
+            <div class="sv-r-label"><?= sv_e('Show bandwidth chart') ?></div>
             <div class="sv-r-field">
               <?= $toggleShow('LIVE_SHOW_CHART', $cfg['LIVE_SHOW_CHART'] ?? '1') ?>
-              <span class="sv-r-desc">Mini bandwidth chart in each stream</span>
+              <span class="sv-r-desc"><?= sv_e('Mini bandwidth chart in each stream') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Badge color theme<span class="sv-r-label-desc">Server name badge colors</span></div>
+            <div class="sv-r-label"><?= sv_e('Badge color theme') ?><span class="sv-r-label-desc"><?= sv_e('Server name badge colors') ?></span></div>
             <div class="sv-r-field" style="padding:6px 16px;">
               <?php
 
@@ -649,8 +652,8 @@ $lightClass   = $sv_light ? ' sv-light' : '';
                 <label class="sv-badge-theme-opt<?= $sel ? ' sv-badge-theme-opt--sel' : '' ?>" data-theme="<?= $key ?>">
                   <input type="radio" name="_sv_live_badge_theme" value="<?= $key ?>"<?= $sel ? ' checked' : '' ?>>
                   <span class="sv-badge-theme-radio"></span>
-                  <span class="sv-badge-theme-b" style="background:<?= $t['bg'] ?>;color:<?= $t['c'] ?>;border:<?= $t['br'] ?>;">NAME</span>
-                  <span class="sv-badge-theme-name"><?= $t['label'] ?></span>
+                  <span class="sv-badge-theme-b" style="background:<?= $t['bg'] ?>;color:<?= $t['c'] ?>;border:<?= $t['br'] ?>;"><?= sv_e('NAME') ?></span>
+                  <span class="sv-badge-theme-name"><?= sv_e($t['label']) ?></span>
                 </label>
                 <?php endforeach; ?>
               </div>
@@ -661,97 +664,97 @@ $lightClass   = $sv_light ? ' sv-light' : '';
 
       <div class="sv-sec closed" id="svSecStats">
         <div class="sv-sec-hd">
-          <span>Statistics settings</span>
-          <span class="sv-pill">History and more..</span>
+          <span><?= sv_e('Statistics settings') ?></span>
+          <span class="sv-pill"><?= sv_e('History and more..') ?></span>
           <span class="sv-sec-arrow">&#9650;</span>
         </div>
         <div class="sv-sec-bd">
           <div class="sv-r">
-            <div class="sv-r-label">Enable watch history</div>
+            <div class="sv-r-label"><?= sv_e('Enable watch history') ?></div>
             <div class="sv-r-field">
               <?= $toggle('STATS_ENABLED', $cfg['STATS_ENABLED'] ?? '0', '0') ?>
-              <span class="sv-r-desc">Record plays and downloads to local SQLite</span>
+              <span class="sv-r-desc"><?= sv_e('Record plays and downloads to local SQLite') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Database path</div>
+            <div class="sv-r-label"><?= sv_e('Database path') ?></div>
             <div class="sv-r-field">
               <input type="text" name="STATS_DB_PATH" class="sv-input"
                      value="<?= htmlspecialchars($cfg['STATS_DB_PATH'] ?? '/mnt/user/appdata/Stream-Viewer', ENT_QUOTES, 'UTF-8') ?>"
                      placeholder="/mnt/user/appdata/Stream-Viewer"
                      data-has-db="<?= is_file(rtrim((string)($cfg['STATS_DB_PATH'] ?? '/mnt/user/appdata/Stream-Viewer'), '/') . '/streamviewer.db') ? '1' : '0' ?>">
-              <span class="sv-r-desc">Must be on a share or pool under /mnt/</span>
-              <div id="svDbPathWarn" style="display:none;">Changing the database path will start with a fresh database. Existing data will remain in the previous location.</div>
+              <span class="sv-r-desc"><?= sv_e('Must be on a share or pool under /mnt/') ?></span>
+              <div id="svDbPathWarn" style="display:none;"><?= sv_e('Changing the database path will start with a fresh database. Existing data will remain in the previous location.') ?></div>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Data retention</div>
+            <div class="sv-r-label"><?= sv_e('Data retention') ?></div>
             <div class="sv-r-field">
               <select name="STATS_RETENTION_DAYS" class="sv-select">
                 <?= sv_kept_option($cfg, 'STATS_RETENTION_DAYS', SV_RETENTION, ' days') ?>
-                <?= mk_option($cfg['STATS_RETENTION_DAYS'] ?? '90', '7', _('7 days')) ?>
-                <?= mk_option($cfg['STATS_RETENTION_DAYS'] ?? '90', '30', _('30 days')) ?>
-                <?= mk_option($cfg['STATS_RETENTION_DAYS'] ?? '90', '90', _('90 days - Default')) ?>
-                <?= mk_option($cfg['STATS_RETENTION_DAYS'] ?? '90', '180', _('180 days')) ?>
-                <?= mk_option($cfg['STATS_RETENTION_DAYS'] ?? '90', '365', _('365 days')) ?>
-                <?= mk_option($cfg['STATS_RETENTION_DAYS'] ?? '90', '0', _('Unlimited')) ?>
+                <?= mk_option($cfg['STATS_RETENTION_DAYS'] ?? '90', '7', sv_option('7 days')) ?>
+                <?= mk_option($cfg['STATS_RETENTION_DAYS'] ?? '90', '30', sv_option('30 days')) ?>
+                <?= mk_option($cfg['STATS_RETENTION_DAYS'] ?? '90', '90', sv_option('90 days - Default')) ?>
+                <?= mk_option($cfg['STATS_RETENTION_DAYS'] ?? '90', '180', sv_option('180 days')) ?>
+                <?= mk_option($cfg['STATS_RETENTION_DAYS'] ?? '90', '365', sv_option('365 days')) ?>
+                <?= mk_option($cfg['STATS_RETENTION_DAYS'] ?? '90', '0', sv_option('Unlimited')) ?>
               </select>
-              <span class="sv-r-desc">Auto-prune older records</span>
+              <span class="sv-r-desc"><?= sv_e('Auto-prune older records') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Merge paused sessions</div>
+            <div class="sv-r-label"><?= sv_e('Merge paused sessions') ?></div>
             <div class="sv-r-field">
               <select name="STATS_MERGE_WINDOW_MIN" class="sv-select">
                 <?= sv_kept_option($cfg, 'STATS_MERGE_WINDOW_MIN', SV_MERGE_WIN, ' minutes') ?>
-                <?= mk_option($cfg['STATS_MERGE_WINDOW_MIN'] ?? '60', '0',   _('Off')) ?>
-                <?= mk_option($cfg['STATS_MERGE_WINDOW_MIN'] ?? '60', '15',  _('15 minutes')) ?>
-                <?= mk_option($cfg['STATS_MERGE_WINDOW_MIN'] ?? '60', '30',  _('30 minutes')) ?>
-                <?= mk_option($cfg['STATS_MERGE_WINDOW_MIN'] ?? '60', '60',  _('60 minutes - Default')) ?>
-                <?= mk_option($cfg['STATS_MERGE_WINDOW_MIN'] ?? '60', '120', _('2 hours')) ?>
-                <?= mk_option($cfg['STATS_MERGE_WINDOW_MIN'] ?? '60', '240', _('4 hours')) ?>
+                <?= mk_option($cfg['STATS_MERGE_WINDOW_MIN'] ?? '60', '0',   sv_option('Off')) ?>
+                <?= mk_option($cfg['STATS_MERGE_WINDOW_MIN'] ?? '60', '15',  sv_option('15 minutes')) ?>
+                <?= mk_option($cfg['STATS_MERGE_WINDOW_MIN'] ?? '60', '30',  sv_option('30 minutes')) ?>
+                <?= mk_option($cfg['STATS_MERGE_WINDOW_MIN'] ?? '60', '60',  sv_option('60 minutes - Default')) ?>
+                <?= mk_option($cfg['STATS_MERGE_WINDOW_MIN'] ?? '60', '120', sv_option('2 hours')) ?>
+                <?= mk_option($cfg['STATS_MERGE_WINDOW_MIN'] ?? '60', '240', sv_option('4 hours')) ?>
               </select>
-              <span class="sv-r-desc">Count pause + resume as one play within this window</span>
+              <span class="sv-r-desc"><?= sv_e('Count pause + resume as one play within this window') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Library sections</div>
+            <div class="sv-r-label"><?= sv_e('Library sections') ?></div>
             <div class="sv-r-field">
               <select name="LIB_SECTIONS_OPEN" class="sv-select">
-                <?= mk_option($cfg['LIB_SECTIONS_OPEN'] ?? '0', '0', _('Collapsed - Default')) ?>
-                <?= mk_option($cfg['LIB_SECTIONS_OPEN'] ?? '0', '1', _('Expanded')) ?>
+                <?= mk_option($cfg['LIB_SECTIONS_OPEN'] ?? '0', '0', sv_option('Collapsed - Default')) ?>
+                <?= mk_option($cfg['LIB_SECTIONS_OPEN'] ?? '0', '1', sv_option('Expanded')) ?>
               </select>
-              <span class="sv-r-desc">Libraries tab default</span>
+              <span class="sv-r-desc"><?= sv_e('Libraries tab default') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Anonymize IPs</div>
+            <div class="sv-r-label"><?= sv_e('Anonymize IPs') ?></div>
             <div class="sv-r-field">
               <?= $toggle('STATS_ANONYMIZE_IP', $cfg['STATS_ANONYMIZE_IP'] ?? '0', '0') ?>
-              <span class="sv-r-desc">Mask the last part of the IP before storing it</span>
+              <span class="sv-r-desc"><?= sv_e('Mask the last part of the IP before storing it') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Viewer locations</div>
+            <div class="sv-r-label"><?= sv_e('Viewer locations') ?></div>
             <div class="sv-r-field">
               <?= $toggle('STATS_GEO_LOOKUP', $cfg['STATS_GEO_LOOKUP'] ?? '0', '0') ?>
-              <span class="sv-r-desc">Sends the public IP of remote viewers to ip-api.com, unencrypted, to get country and city</span>
+              <span class="sv-r-desc"><?= sv_e('Sends the public IP of remote viewers to ip-api.com, unencrypted, to get country and city') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Erase data on uninstall</div>
+            <div class="sv-r-label"><?= sv_e('Erase data on uninstall') ?></div>
             <div class="sv-r-field">
               <?= $toggle('ERASE_ON_UNINSTALL', $cfg['ERASE_ON_UNINSTALL'] ?? '0', '0') ?>
-              <span class="sv-r-desc">Delete database and settings when the plugin is removed</span>
+              <span class="sv-r-desc"><?= sv_e('Delete database and settings when the plugin is removed') ?></span>
             </div>
           </div>
           <div class="sv-r">
-            <div class="sv-r-label">Wipe statistics database</div>
+            <div class="sv-r-label"><?= sv_e('Wipe statistics database') ?></div>
             <div class="sv-r-field">
               <button type="button" id="sv-wipe-db-btn" class="sv-action-btn sv-action-btn--danger">
-                <i class="fa fa-trash" aria-hidden="true"></i> Wipe now
+                <i class="fa fa-trash" aria-hidden="true"></i> <?= sv_e('Wipe now') ?>
               </button>
-              <span class="sv-r-desc">Permanently delete all collected history</span>
+              <span class="sv-r-desc"><?= sv_e('Permanently delete all collected history') ?></span>
             </div>
           </div>
         </div>
@@ -759,16 +762,16 @@ $lightClass   = $sv_light ? ' sv-light' : '';
 
       <div class="sv-sec closed" id="svSecConn">
         <div class="sv-sec-hd">
-          <span>Connection settings</span>
-          <span class="sv-pill">Network</span>
+          <span><?= sv_e('Connection settings') ?></span>
+          <span class="sv-pill"><?= sv_e('Network') ?></span>
           <span class="sv-sec-arrow">&#9650;</span>
         </div>
         <div class="sv-sec-bd">
           <div class="sv-r">
-            <div class="sv-r-label">Verify SSL certificates</div>
+            <div class="sv-r-label"><?= sv_e('Verify SSL certificates') ?></div>
             <div class="sv-r-field">
               <?= $toggle('VERIFY_SSL', $cfg['VERIFY_SSL'] ?? '0', '0') ?>
-              <span class="sv-r-desc">Turn off for self-signed certificates</span>
+              <span class="sv-r-desc"><?= sv_e('Turn off for self-signed certificates') ?></span>
             </div>
           </div>
         </div>
@@ -782,21 +785,18 @@ $lightClass   = $sv_light ? ' sv-light' : '';
 
       <div class="sv-card">
         <div class="sv-card-hd">
-          <span style="color:#e5a00d;">▶</span>&nbsp;Add Plex Servers
-          <span class="sv-pill">Auto-discovery</span>
+          <span style="color:#e5a00d;">▶</span>&nbsp;<?= sv_e('Add Plex Servers') ?>
+          <span class="sv-pill"><?= sv_e('Auto-discovery') ?></span>
         </div>
         <div class="sv-card-bd">
           <div class="sv-row">
             <div>
-              <div class="sv-label">Sign in with Plex</div>
+              <div class="sv-label"><?= sv_e('Sign in with Plex') ?></div>
               <div class="sv-note">
                 <i class="fa fa-info-circle" aria-hidden="true"></i>
                 <span>
-                  Click the button below to sign in securely via plex.tv.
-                  A new tab will open, where you log in and authorize Stream Viewer.
-                  Your Plex servers will be discovered automatically.<br>
-                  <b>No token is ever stored.</b> Only the per-server access keys
-                  retrieved during discovery are saved.
+                  <?= sv_e('Click the button below to sign in securely via plex.tv. A new tab will open, where you log in and authorize Stream Viewer. Your Plex servers will be discovered automatically.') ?><br>
+                  <b><?= sv_e('No token is ever stored.') ?></b> <?= sv_e('Only the per-server access keys retrieved during discovery are saved.') ?>
                 </span>
               </div>
             </div>
@@ -805,15 +805,15 @@ $lightClass   = $sv_light ? ' sv-light' : '';
           <div id="svPlexOauthStep1" style="margin-top:.85rem;display:flex;justify-content:flex-end;">
             <button type="button" id="svPlexSignInBtn" class="sv-plex-signin-btn">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align:middle;margin-right:.3rem;"><path d="M11.69 3 5 12l6.69 9h1.55l-6.69-9 6.69-9zM17.31 3h-1.55l-6.69 9 6.69 9h1.55l-6.69-9z"/></svg>
-              Connect with Plex
+              <?= sv_e('Connect with Plex') ?>
             </button>
           </div>
 
           <div id="svPlexOauthStep2" style="display:none;margin-top:.85rem;">
             <div class="sv-oauth-waiting">
               <i class="fa fa-spinner fa-spin" style="color:#e5a00d;font-size:1.1em;"></i>
-              <span id="svPlexOauthMsg">Waiting for you to sign in at plex.tv…</span>
-              <button type="button" id="svPlexCancelBtn" class="sv-cancel-btn">Cancel</button>
+              <span id="svPlexOauthMsg"><?= sv_e('Waiting for you to sign in at plex.tv…') ?></span>
+              <button type="button" id="svPlexCancelBtn" class="sv-cancel-btn"><?= sv_e('Cancel') ?></button>
             </div>
           </div>
 
@@ -825,7 +825,7 @@ $lightClass   = $sv_light ? ' sv-light' : '';
 
           <div class="sv-accordion<?= $collapsed('plex') ?>" id="svPlexServersAccordion" style="margin-top:1rem;">
             <div class="sv-accordion-hd" id="svPlexServersAccordionHd">
-              <span>Configured Plex Servers</span>
+              <span><?= sv_e('Configured Plex Servers') ?></span>
               <span class="sv-pill sv-pill--count" id="svPlexCountPill">0</span>
             </div>
             <div class="sv-accordion-bd" id="svPlexServersAccordionBd">
@@ -841,39 +841,39 @@ $lightClass   = $sv_light ? ' sv-light' : '';
 
       <div class="sv-card">
         <div class="sv-card-hd">
-          <span style="color:#00a4dc;">⬡</span>&nbsp;Add Jellyfin Server
+          <span style="color:#00a4dc;">⬡</span>&nbsp;<?= sv_e('Add Jellyfin Server') ?>
           <span class="sv-pill">Manual</span>
         </div>
         <div class="sv-card-bd">
           <div class="sv-jf-add-fields">
             <div class="sv-server-field">
-              <label class="sv-field-label">Display Name</label>
-              <input type="text" id="svJfName" class="form-control" placeholder="e.g. Home Jellyfin" maxlength="64">
+              <label class="sv-field-label"><?= sv_e('Display Name') ?></label>
+              <input type="text" id="svJfName" class="form-control" placeholder="<?= sv_e('e.g. Home Jellyfin') ?>" maxlength="64">
             </div>
             <div class="sv-server-field sv-server-field--wide">
-              <label class="sv-field-label">Server URL</label>
+              <label class="sv-field-label"><?= sv_e('Server URL') ?></label>
               <input type="text" id="svJfUrl" class="form-control" placeholder="http://192.168.1.x:8096">
             </div>
             <div class="sv-server-field sv-server-field--wide">
-              <label class="sv-field-label">API Key</label>
+              <label class="sv-field-label"><?= sv_e('API Key') ?></label>
               <input type="text" id="svJfToken" class="form-control sv-masked-input"
-                placeholder="Dashboard → API Keys → New key" autocomplete="off">
-              <div class="sv-hint">Dashboard → Administration → API Keys → + New.</div>
+                placeholder="<?= sv_e('Dashboard → API Keys → New key') ?>" autocomplete="off">
+              <div class="sv-hint"><?= sv_e('Dashboard → Administration → API Keys → + New.') ?></div>
             </div>
           </div>
           <div style="margin-top:.75rem;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
             <button type="button" id="svJfTestBtn" class="sv-test-btn">
-              <i class="fa fa-plug"></i> Test Connection
+              <i class="fa fa-plug"></i> <?= sv_e('Test Connection') ?>
             </button>
             <button type="button" id="svJfAddBtn" class="sv-add-btn">
-              <i class="fa fa-plus"></i> Add Server
+              <i class="fa fa-plus"></i> <?= sv_e('Add Server') ?>
             </button>
             <span id="svJfTestResult" class="sv-inline-result" style="display:none;"></span>
           </div>
 
           <div class="sv-accordion<?= $collapsed('jellyfin') ?>" id="svJfServersAccordion" style="margin-top:1rem;">
             <div class="sv-accordion-hd" id="svJfServersAccordionHd">
-              <span>Configured Jellyfin Servers</span>
+              <span><?= sv_e('Configured Jellyfin Servers') ?></span>
               <span class="sv-pill sv-pill--count" id="svJfCountPill">0</span>
             </div>
             <div class="sv-accordion-bd" id="svJfServersAccordionBd">
@@ -887,50 +887,50 @@ $lightClass   = $sv_light ? ' sv-light' : '';
 
     <?php foreach ([
         'emby' => ['name' => 'Emby', 'icon' => '▣', 'color' => '#52b54b', 'port' => 8096,
-                   'hint' => 'Dashboard → Administration → API Keys → + New.'],
+                   'hint' => sv_t('Dashboard → Administration → API Keys → + New.')],
         'tofa' => ['name' => 'Tofa', 'icon' => '◆', 'color' => '#b183ef', 'port' => 33333, 'beta' => true,
-                   'hint' => 'In Tofa, go to Admin → Settings → API. Choose Read only for monitoring or Read only, can stop streams to enable stopping playback.'],
+                   'hint' => sv_t('In Tofa, go to Admin → Settings → API. Choose Read only for monitoring or Read only, can stop streams to enable stopping playback.')],
         'silo' => ['name' => 'Silo', 'icon' => '●', 'color' => '#f0716a', 'port' => 8090, 'beta' => true,
-                   'hint' => 'In Silo, create an API key on an admin account with the admin:monitor:read scope. Optional scopes: catalog:read to show the Synopsis, admin:sessions:control to stop playback.'],
+                   'hint' => sv_t('In Silo, create an API key on an admin account with the admin:monitor:read scope. Optional scopes: catalog:read to show the Synopsis, admin:sessions:control to stop playback.')],
     ] as $type => $formMeta): $serverLabel = $formMeta['name']; ?>
     <div id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>Panel" style="<?= $active_tab !== $type ? 'display:none;' : '' ?>">
 
       <div class="sv-card">
         <div class="sv-card-hd">
-          <span style="color:<?= htmlspecialchars((string)$formMeta['color'], ENT_QUOTES) ?>;"><?= htmlspecialchars((string)$formMeta['icon'], ENT_QUOTES) ?></span>&nbsp;Add <?= htmlspecialchars($serverLabel, ENT_QUOTES) ?> Server
-          <?php if (!empty($formMeta['beta'])): ?><span class="sv-pill" style="margin-left:0;" title="<?= htmlspecialchars($serverLabel . ' support is in beta. ' . $serverLabel . ' has no stable release yet and its API can change.', ENT_QUOTES) ?>">Beta</span><?php endif; ?>
+          <span style="color:<?= htmlspecialchars((string)$formMeta['color'], ENT_QUOTES) ?>;"><?= htmlspecialchars((string)$formMeta['icon'], ENT_QUOTES) ?></span>&nbsp;<?= sv_e('Add {server} Server', ['server' => $serverLabel]) ?>
+          <?php if (!empty($formMeta['beta'])): ?><span class="sv-pill" style="margin-left:0;" title="<?= sv_e('{server} support is in beta. {server} has no stable release yet and its API can change.', ['server' => $serverLabel]) ?>">Beta</span><?php endif; ?>
           <span class="sv-pill">Manual</span>
         </div>
         <div class="sv-card-bd">
           <div class="sv-jf-add-fields">
             <div class="sv-server-field">
-              <label class="sv-field-label" for="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>Name">Display Name</label>
-              <input type="text" id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>Name" class="form-control" placeholder="e.g. Home <?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>" maxlength="64">
+              <label class="sv-field-label" for="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>Name"><?= sv_e('Display Name') ?></label>
+              <input type="text" id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>Name" class="form-control" placeholder="<?= sv_e('e.g. Home {server}', ['server' => $serverLabel]) ?>" maxlength="64">
             </div>
             <div class="sv-server-field sv-server-field--wide">
-              <label class="sv-field-label" for="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>Url"><?= $type === 'tofa' ? 'Direct Server URL' : 'Server URL' ?></label>
+              <label class="sv-field-label" for="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>Url"><?= $type === 'tofa' ? sv_t('Direct Server URL') : sv_t('Server URL') ?></label>
               <input type="text" id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>Url" class="form-control" placeholder="http://192.168.1.x:<?= htmlspecialchars((string)$formMeta['port'], ENT_QUOTES) ?>">
             </div>
             <div class="sv-server-field sv-server-field--wide">
-              <label class="sv-field-label" for="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>Token">API Key</label>
+              <label class="sv-field-label" for="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>Token"><?= sv_e('API Key') ?></label>
               <input type="text" id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>Token" class="form-control sv-masked-input"
-                placeholder="<?= htmlspecialchars(in_array($type, ['tofa', 'silo'], true) ? 'Paste your ' . $serverLabel . ' API key' : 'Dashboard → API Keys → New key', ENT_QUOTES) ?>" autocomplete="off">
+                placeholder="<?= in_array($type, ['tofa', 'silo'], true) ? sv_e('Paste your {server} API key', ['server' => $serverLabel]) : sv_e('Dashboard → API Keys → New key') ?>" autocomplete="off">
               <div class="sv-hint"><?= htmlspecialchars((string)$formMeta['hint'], ENT_QUOTES) ?></div>
             </div>
           </div>
           <div style="margin-top:.75rem;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
             <button type="button" id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>TestBtn" class="sv-test-btn">
-              <i class="fa fa-plug"></i> Test Connection
+              <i class="fa fa-plug"></i> <?= sv_e('Test Connection') ?>
             </button>
             <button type="button" id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>AddBtn" class="sv-add-btn">
-              <i class="fa fa-plus"></i> Add Server
+              <i class="fa fa-plus"></i> <?= sv_e('Add Server') ?>
             </button>
             <span id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>TestResult" class="sv-inline-result" style="display:none;" role="status"></span>
           </div>
 
           <div class="sv-accordion<?= htmlspecialchars($collapsed($type), ENT_QUOTES) ?>" id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>ServersAccordion" style="margin-top:1rem;">
             <div class="sv-accordion-hd" id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>ServersAccordionHd">
-              <span>Configured <?= htmlspecialchars($serverLabel, ENT_QUOTES) ?> Servers</span>
+              <span><?= sv_e('Configured {server} Servers', ['server' => $serverLabel]) ?></span>
               <span class="sv-pill sv-pill--count" id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>CountPill">0</span>
             </div>
             <div class="sv-accordion-bd" id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>ServersAccordionBd">
@@ -956,14 +956,14 @@ $lightClass   = $sv_light ? ' sv-light' : '';
 
   <div class="sv-actions-bar">
     <input type="hidden" name="#apply" value="apply" id="svApplyHidden">
-    <button type="button" id="svApplyBtn" class="sv-action-btn sv-action-btn--apply" title="Save settings">
-      <i class="fa fa-check" aria-hidden="true"></i> Apply
+    <button type="button" id="svApplyBtn" class="sv-action-btn sv-action-btn--apply" title="<?= sv_e('Save settings') ?>">
+      <i class="fa fa-check" aria-hidden="true"></i> <?= sv_e('Apply') ?>
     </button>
-    <button type="button" id="svResetBtn" class="sv-action-btn sv-action-btn--reset" title="Reset to defaults">
-      <i class="fa fa-undo" aria-hidden="true"></i> Reset to Defaults
+    <button type="button" id="svResetBtn" class="sv-action-btn sv-action-btn--reset" title="<?= sv_e('Reset to defaults') ?>">
+      <i class="fa fa-undo" aria-hidden="true"></i> <?= sv_e('Reset to Defaults') ?>
     </button>
-    <button type="button" class="sv-action-btn sv-action-btn--done" onclick="done()" title="Return to dashboard">
-      <i class="fa fa-arrow-left" aria-hidden="true"></i> Done
+    <button type="button" class="sv-action-btn sv-action-btn--done" onclick="done()" title="<?= sv_e('Return to dashboard') ?>">
+      <i class="fa fa-arrow-left" aria-hidden="true"></i> <?= sv_e('Done') ?>
     </button>
   </div>
 
@@ -971,13 +971,13 @@ $lightClass   = $sv_light ? ' sv-light' : '';
 
   <div class="sv-footer-row">
     <span class="sv-support-links">
-      <a href="https://github.com/Lazaros-Chalkidis/unraid-streamviewer/issues" class="sv-support-link" target="_blank" rel="noopener">Support</a>
+      <a href="https://github.com/Lazaros-Chalkidis/unraid-streamviewer/issues" class="sv-support-link" target="_blank" rel="noopener"><?= sv_e('Support') ?></a>
       <span class="sv-support-sep" aria-hidden="true"></span>
-      <a href="https://github.com/Lazaros-Chalkidis/unraid-streamviewer/blob/main/GUIDE.md" class="sv-support-link" target="_blank" rel="noopener">Guide</a>
+      <a href="https://github.com/Lazaros-Chalkidis/unraid-streamviewer/blob/main/GUIDE.md" class="sv-support-link" target="_blank" rel="noopener"><?= sv_e('Guide') ?></a>
       <span class="sv-support-sep" aria-hidden="true"></span>
-      <a href="https://forums.unraid.net/topic/201163-plugin-stream-viewer/" class="sv-support-link" target="_blank" rel="noopener">Forum Thread</a>
+      <a href="https://forums.unraid.net/topic/201163-plugin-stream-viewer/" class="sv-support-link" target="_blank" rel="noopener"><?= sv_e('Forum Thread') ?></a>
       <span class="sv-support-sep" aria-hidden="true"></span>
-      <a href="#" id="svCreditsLink" class="sv-support-link">Credits</a>
+      <a href="#" id="svCreditsLink" class="sv-support-link"><?= sv_e('Credits') ?></a>
     </span>
     <span class="sv-version-badge">v<?= htmlspecialchars($plugin_version) ?></span>
   </div>
@@ -992,7 +992,7 @@ $lightClass   = $sv_light ? ' sv-light' : '';
             <img src="/plugins/streamviewer/img/avatar.png" alt="Lazaros Chalkidis" class="sv-credits-avatar">
           </div>
           <div class="sv-credits-name">Lazaros Chalkidis</div>
-          <div class="sv-credits-role">Author</div>
+          <div class="sv-credits-role"><?= sv_e('Author') ?></div>
           <div class="sv-credits-contrib">
             <div class="sv-credits-contrib-av">
               <img src="/plugins/streamviewer/img/jjermany.png" alt="jjermany" class="sv-credits-avatar">
@@ -1000,29 +1000,29 @@ $lightClass   = $sv_light ? ' sv-light' : '';
             <div class="sv-credits-name">
               <a href="https://github.com/jjermany" target="_blank" rel="noopener">jjermany</a>
             </div>
-            <div class="sv-credits-role">Contributor</div>
-            <div class="sv-credits-contrib-what">Tofa and Silo</div>
+            <div class="sv-credits-role"><?= sv_e('Contributor') ?></div>
+            <div class="sv-credits-contrib-what"><?= sv_e('Tofa and Silo') ?></div>
           </div>
         </div>
 
         <div class="sv-credits-right">
           <div class="sv-credits-title-row">
             <span class="sv-credits-title">Stream Viewer</span>
-            <span class="sv-credits-suite">part of VIEWERS Suite</span>
+            <span class="sv-credits-suite"><?= sv_e('part of VIEWERS Suite') ?></span>
           </div>
-          <div class="sv-credits-desc">Real-time media stream monitor and statistics tracker for Plex, Jellyfin and Emby, with beta support for Tofa and Silo.</div>
+          <div class="sv-credits-desc"><?= sv_e('Real-time media stream monitor and statistics tracker for Plex, Jellyfin and Emby, with beta support for Tofa and Silo.') ?></div>
           <div class="sv-credits-links">
             <a href="https://github.com/Lazaros-Chalkidis" target="_blank" rel="noopener" class="sv-credits-link">
-              <i class="fa fa-github"></i><span>GitHub Profile</span><i class="fa fa-external-link sv-credits-link-ext"></i>
+              <i class="fa fa-github"></i><span><?= sv_e('GitHub Profile') ?></span><i class="fa fa-external-link sv-credits-link-ext"></i>
             </a>
             <a href="https://github.com/Lazaros-Chalkidis/unraid-streamviewer/issues" target="_blank" rel="noopener" class="sv-credits-link">
-              <i class="fa fa-exclamation-circle"></i><span>Support</span><i class="fa fa-external-link sv-credits-link-ext"></i>
+              <i class="fa fa-exclamation-circle"></i><span><?= sv_e('Support') ?></span><i class="fa fa-external-link sv-credits-link-ext"></i>
             </a>
             <a href="https://github.com/Lazaros-Chalkidis/unraid-streamviewer/blob/main/GUIDE.md" target="_blank" rel="noopener" class="sv-credits-link">
-              <i class="fa fa-book"></i><span>Guide</span><i class="fa fa-external-link sv-credits-link-ext"></i>
+              <i class="fa fa-book"></i><span><?= sv_e('Guide') ?></span><i class="fa fa-external-link sv-credits-link-ext"></i>
             </a>
             <a href="https://forums.unraid.net/topic/201163-plugin-stream-viewer/" target="_blank" rel="noopener" class="sv-credits-link">
-              <i class="fa fa-comments"></i><span>Forum Thread</span><i class="fa fa-external-link sv-credits-link-ext"></i>
+              <i class="fa fa-comments"></i><span><?= sv_e('Forum Thread') ?></span><i class="fa fa-external-link sv-credits-link-ext"></i>
             </a>
           </div>
         </div>
@@ -1043,8 +1043,8 @@ $lightClass   = $sv_light ? ' sv-light' : '';
         <div class="sv-reset-icon">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#52b54b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
         </div>
-        <div class="sv-reset-title">Settings reset</div>
-        <div class="sv-reset-msg">All settings have been restored to their default values. Click <span class="sv-reset-accent">Apply</span> to save.</div>
+        <div class="sv-reset-title"><?= sv_e('Settings reset') ?></div>
+        <div class="sv-reset-msg"><?= sv_e('All settings have been restored to their default values. Click') ?> <span class="sv-reset-accent"><?= sv_e('Apply') ?></span> <?= sv_e('to save.') ?></div>
       </div>
       <div class="sv-reset-footer">
         <button type="button" id="svResetOkBtn" class="sv-reset-ok-btn">OK</button>
@@ -1054,6 +1054,7 @@ $lightClass   = $sv_light ? ' sv-light' : '';
 
 </form>
 
+<?= sv_i18n_script() ?>
 <script>
 window.svToken    = <?= json_encode(StreamViewerEndpoint::generateNonce()) ?>;
 window.svServers  = <?= json_encode($servers_data, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?>;
@@ -1086,13 +1087,13 @@ function showWarn(opts) {
           '</div>' +
           '<div class="sv-warn-modal__msg"></div>' +
           '<div class="sv-warn-modal__actions">' +
-            '<button type="button" class="sv-warn-modal__btn sv-warn-modal__btn--cancel">Cancel</button>' +
+            ("<button type=\"button\" class=\"sv-warn-modal__btn sv-warn-modal__btn--cancel\">" + SVI18n.e("Cancel") + "</button>") +
             '<button type="button" class="sv-warn-modal__btn sv-warn-modal__btn--confirm"></button>' +
           '</div>' +
         '</div>';
-    overlay.querySelector('.sv-warn-modal__title').textContent = opts.title || 'Are you sure?';
+    overlay.querySelector('.sv-warn-modal__title').textContent = opts.title || SVI18n.t("Are you sure?");
     overlay.querySelector('.sv-warn-modal__msg').innerHTML = opts.msg || '';
-    overlay.querySelector('.sv-warn-modal__btn--confirm').textContent = opts.confirmText || 'Confirm';
+    overlay.querySelector('.sv-warn-modal__btn--confirm').textContent = opts.confirmText || SVI18n.t("Confirm");
     if (opts.hideCancel) overlay.querySelector('.sv-warn-modal__btn--cancel').style.display = 'none';
 
     function close() {
@@ -1118,7 +1119,7 @@ function showWarn(opts) {
 }
 
 function showNotice(title, text) {
-    showWarn({ title: title, msg: escHtml(text).replace(/\n/g, '<br>'), confirmText: 'OK', hideCancel: true });
+    showWarn({ title: title, msg: escHtml(SVI18n.t(text)).replace(/\n/g, '<br>'), confirmText: 'OK', hideCancel: true });
 }
 
 function escHtml(s) {
@@ -1137,7 +1138,7 @@ var PLEX_POLL_MAX   = 120;
 var PLEX_POLL_MS    = 2000;
 var SV_API          = '/plugins/streamviewer/include/streamviewer_api.php';
 
-var PLEX_BTN_LABEL  = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align:middle;margin-right:.4rem;"><path d="M11.69 3 5 12l6.69 9h1.55l-6.69-9 6.69-9zM17.31 3h-1.55l-6.69 9 6.69 9h1.55l-6.69-9z"/></svg>Connect with Plex';
+var PLEX_BTN_LABEL  = ("<svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"currentColor\" aria-hidden=\"true\" style=\"vertical-align:middle;margin-right:.4rem;\"><path d=\"M11.69 3 5 12l6.69 9h1.55l-6.69-9 6.69-9zM17.31 3h-1.55l-6.69 9 6.69 9h1.55l-6.69-9z\"/></svg>" + SVI18n.e("Connect with Plex"));
 
 function plexResetBtn() {
     var btn = document.getElementById('svPlexSignInBtn');
@@ -1157,7 +1158,7 @@ function startPlexOauth() {
     var resEl = document.getElementById('svDiscoveryResults');
 
     btn.disabled = true;
-    btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Connecting…';
+    btn.innerHTML = ("<i class=\"fa fa-spinner fa-spin\"></i> " + SVI18n.e("Connecting…"));
     errEl.style.display = 'none';
     if (resEl) resEl.style.display = 'none';
 
@@ -1171,7 +1172,7 @@ function startPlexOauth() {
         success: function(data) {
             if (!data.ok) {
                 plexResetBtn();
-                showDiscoveryError(data.error || 'Could not create PIN');
+                showDiscoveryError(data.error || SVI18n.t("Could not create PIN"));
                 return;
             }
 
@@ -1185,12 +1186,12 @@ function startPlexOauth() {
             );
 
             plexShowStep(2);
-            setOauthMsg('Waiting for you to sign in at plex.tv…');
+            setOauthMsg(SVI18n.t("Waiting for you to sign in at plex.tv…"));
             _plexPollTimer = setInterval(pollPlexPin, PLEX_POLL_MS);
         },
         error: function(xhr) {
             plexResetBtn();
-            var msg = (xhr.responseJSON && xhr.responseJSON.error) ? xhr.responseJSON.error : 'Could not reach plex.tv';
+            var msg = (xhr.responseJSON && xhr.responseJSON.error) ? xhr.responseJSON.error : SVI18n.t("Could not reach plex.tv");
             showDiscoveryError(msg);
         },
     });
@@ -1201,12 +1202,12 @@ function pollPlexPin() {
 
     if (_plexPollCount > PLEX_POLL_MAX) {
         cancelPlexOauth();
-        showDiscoveryError('Sign-in timed out. Please try again.');
+        showDiscoveryError(SVI18n.t("Sign-in timed out. Please try again."));
         return;
     }
 
     var remaining = Math.ceil((PLEX_POLL_MAX - _plexPollCount) * PLEX_POLL_MS / 1000);
-    setOauthMsg('Waiting for plex.tv sign-in… (' + remaining + 's remaining)');
+    setOauthMsg(SVI18n.t("Waiting for plex.tv sign-in… (") + remaining + SVI18n.t("s remaining)"));
 
     $.ajax({
         url:      SV_API,
@@ -1234,7 +1235,7 @@ function pollPlexPin() {
             plexResetBtn();
 
             if (!data.servers || data.servers.length === 0) {
-                showDiscoveryError('No Plex Media Servers found on this account.');
+                showDiscoveryError(SVI18n.t("No Plex Media Servers found on this account."));
                 return;
             }
 
@@ -1261,7 +1262,7 @@ function setOauthMsg(html) {
 function showDiscoveryError(msg) {
     var el = document.getElementById('svDiscoveryError');
     if (!el) return;
-    el.textContent = '✗ ' + msg;
+    el.textContent = '✗ ' + SVI18n.t(msg);
     el.style.display = '';
 }
 
@@ -1269,39 +1270,39 @@ function classifyConnection(conn, hasLocalContainer) {
     hasLocalContainer = !!hasLocalContainer;
     if (conn.container_detected) {
         return {
-            label:    'Local Container: ' + conn.address + ':' + conn.port + ' (recommended)',
+            label:    (SVI18n.t("Local Container:") + " ") + conn.address + ':' + conn.port + (" " + SVI18n.t("(recommended)")),
             priority: 0,
             tag:      'local-container',
-            help:     'Direct LAN path to your Plex container on this Unraid. Fastest and most reliable for typical setups.'
+            help:     SVI18n.t("Direct LAN path to your Plex container on this Unraid. Fastest and most reliable for typical setups.")
         };
     }
     if (!conn.relay && conn.local) {
         return {
-            label:    'Local: ' + conn.address + ':' + conn.port + ' (plex.direct)' + (hasLocalContainer ? '' : ' (recommended)'),
+            label:    'Local: ' + conn.address + ':' + conn.port + ' (plex.direct)' + (hasLocalContainer ? '' : (" " + SVI18n.t("(recommended)"))),
             priority: 1,
             tag:      'local',
             help:     hasLocalContainer
-                ? 'Alternative local path that routes through Plex DNS. Works if the address above is correct, but may go stale if your Plex container moves.'
-                : 'Direct LAN path to this Plex server via plex.direct. Fastest and most reliable when Stream Viewer and Plex are on the same network.'
+                ? SVI18n.t("Alternative local path that routes through Plex DNS. Works if the address above is correct, but may go stale if your Plex container moves.")
+                : SVI18n.t("Direct LAN path to this Plex server via plex.direct. Fastest and most reliable when Stream Viewer and Plex are on the same network.")
         };
     }
     if (!conn.local && !conn.relay) {
         return {
-            label:    'Remote: ' + conn.address + ':' + conn.port + (hasLocalContainer ? ' (not optimal here)' : ' (use only if Plex is off-LAN)'),
+            label:    (SVI18n.t("Remote:") + " ") + conn.address + ':' + conn.port + (hasLocalContainer ? (" " + SVI18n.t("(not optimal here)")) : (" " + SVI18n.t("(use only if Plex is off-LAN)"))),
             priority: 2,
             tag:      'remote',
             help:     hasLocalContainer
-                ? 'Routes through your router back to the same Unraid. Subject to NAT loopback failures under load. Pick only if you specifically need it.'
-                : 'Routes through the public IP and port-forward. Slower than a direct LAN connection and depends on the port forward staying open. Pick only if Plex is actually on a different network.'
+                ? SVI18n.t("Routes through your router back to the same Unraid. Subject to NAT loopback failures under load. Pick only if you specifically need it.")
+                : SVI18n.t("Routes through the public IP and port-forward. Slower than a direct LAN connection and depends on the port forward staying open. Pick only if Plex is actually on a different network.")
         };
     }
     return {
-        label:    'Relay (via plex.tv)' + (hasLocalContainer ? ' (slow fallback)' : ' (fallback)'),
+        label:    SVI18n.t("Relay (via plex.tv)") + (hasLocalContainer ? (" " + SVI18n.t("(slow fallback)")) : (" " + SVI18n.t("(fallback)"))),
         priority: 3,
         tag:      'relay',
         help:     hasLocalContainer
-            ? 'Tunnels through plex.tv servers. Slowest option. Use only if the local connection above does not work.'
-            : 'Tunnels through plex.tv servers. Use only if direct local or remote connections do not work.'
+            ? SVI18n.t("Tunnels through plex.tv servers. Slowest option. Use only if the local connection above does not work.")
+            : SVI18n.t("Tunnels through plex.tv servers. Use only if direct local or remote connections do not work.")
     };
 }
 
@@ -1313,7 +1314,7 @@ function renderDiscoveryResults(servers) {
 
     headerEl.innerHTML = '<div class="sv-discovery-found">'
         + '<i class="fa fa-check-circle" style="color:#52b54b;"></i> '
-        + 'Found <strong>' + servers.length + '</strong> server' + (servers.length !== 1 ? 's' : '')
+        + (SVI18n.e("Found") + " <strong>") + servers.length + ("</strong> " + SVI18n.e("server")) + (servers.length !== 1 ? 's' : '')
         + '</div>';
 
     listEl.innerHTML = servers.map(function(srv, idx) {
@@ -1344,7 +1345,7 @@ function buildDiscoveryCard(srv, idx) {
     if (connections.length === 0) {
         return '<div class="sv-disc-card sv-disc-card--unavailable">'
             + '<span class="sv-disc-name">' + escHtml(srv.name) + '</span>'
-            + '<span class="sv-disc-unavail">No connections available</span>'
+            + ("<span class=\"sv-disc-unavail\">" + SVI18n.e("No connections available") + "</span>")
             + '</div>';
     }
 
@@ -1363,7 +1364,7 @@ function buildDiscoveryCard(srv, idx) {
 
     var firstHelp = classifyConnection(sorted[0], hasLocalContainer).help;
 
-    var isOwned  = srv.owned ? '' : ' <span class="sv-disc-shared">(shared)</span>';
+    var isOwned  = srv.owned ? '' : (" <span class=\"sv-disc-shared\">" + SVI18n.e("(shared)") + "</span>");
     var alreadyAdded = cards.some(function(c) {
         return !c.removed && c.data.name === srv.name && c.data.type === 'plex';
     });
@@ -1371,7 +1372,7 @@ function buildDiscoveryCard(srv, idx) {
     return '<div class="sv-disc-card" data-srv-idx="' + idx + '">'
         + '<div class="sv-disc-card-top">'
         +   '<span class="sv-disc-name">' + escHtml(srv.name) + isOwned + '</span>'
-        +   (alreadyAdded ? '<span class="sv-disc-already">✓ added</span>' : '')
+        +   (alreadyAdded ? ("<span class=\"sv-disc-already\">" + SVI18n.e("✓ added") + "</span>") : '')
         + '</div>'
         + '<select class="form-control sv-disc-conn-select" data-srv-idx="' + idx + '" data-srv-token="' + escHtml(srv.accessToken || '') + '" data-srv-name="' + escHtml(srv.name) + '">'
         +   options
@@ -1380,7 +1381,7 @@ function buildDiscoveryCard(srv, idx) {
         + '<div class="sv-disc-add-row">'
         +   '<button type="button" class="sv-disc-add-btn sv-add-btn" data-srv-idx="' + idx + '"'
         +     (alreadyAdded ? ' disabled' : '') + '>'
-        +     '<i class="fa fa-plus"></i> Add'
+        +     ("<i class=\"fa fa-plus\"></i> " + SVI18n.e("Add"))
         +   '</button>'
         + '</div>'
         + '</div>';
@@ -1394,17 +1395,17 @@ function addDiscoveredServer(btn, servers) {
     var select = document.querySelector('.sv-disc-conn-select[data-srv-idx="' + idx + '"]');
     var url    = select ? select.value : '';
 
-    if (!url) { showNotice('Add server', 'No connection URL selected.'); return; }
+    if (!url) { showNotice(SVI18n.t("Add server"), SVI18n.t("No connection URL selected.")); return; }
 
     var active = cards.filter(function(c) { return !c.removed; });
     if (active.length >= window.svMaxServers) {
-        showNotice('Add server', 'Maximum ' + window.svMaxServers + ' servers reached. Remove one first.');
+        showNotice(SVI18n.t("Add server"), (SVI18n.t("Maximum") + " ") + window.svMaxServers + (" " + SVI18n.t("servers reached. Remove one first.")));
         return;
     }
 
     var clash = addCard({
         type:              'plex',
-        name:              srv.name || 'Plex Server',
+        name:              srv.name || SVI18n.t("Plex Server"),
         url:               url,
         enabled:           true,
         has_token:         !!(srv.accessToken),
@@ -1412,19 +1413,19 @@ function addDiscoveredServer(btn, servers) {
         token_placeholder: srv.accessToken || '',
     });
     if (clash) {
-        showNotice('Add server', 'That URL is already configured as "' + (clash.data.name || 'a server') + '".');
+        showNotice(SVI18n.t("Add server"), SVI18n.t("That URL is already configured as \"") + (clash.data.name || SVI18n.t("a server")) + '".');
         return;
     }
 
     btn.disabled = true;
-    btn.innerHTML = '<i class="fa fa-check"></i> Added';
+    btn.innerHTML = ("<i class=\"fa fa-check\"></i> " + SVI18n.e("Added"));
     var already = btn.closest('.sv-disc-card');
     if (already && !already.querySelector('.sv-disc-already')) {
         var top = already.querySelector('.sv-disc-card-top');
         if (top) {
             var span = document.createElement('span');
             span.className = 'sv-disc-already';
-            span.textContent = '✓ added';
+            span.textContent = SVI18n.t("✓ added");
             top.appendChild(span);
         }
     }
@@ -1465,13 +1466,13 @@ function renderLocalMismatchBanner(banner, mismatches) {
             +   '<div class="sv-mismatch-banner__info">'
             +     '<div class="sv-mismatch-banner__name">' + escHtml(m.name) + '</div>'
             +     '<div class="sv-mismatch-banner__urls">'
-            +       'Current: <code>' + escHtml(m.current_url) + '</code><br>'
-            +       'Suggested: <code>' + escHtml(m.suggested_url) + '</code>'
+            +       (SVI18n.e("Current:") + " <code>") + escHtml(m.current_url) + '</code><br>'
+            +       (SVI18n.e("Suggested:") + " <code>") + escHtml(m.suggested_url) + '</code>'
             +     '</div>'
             +   '</div>'
             +   '<button type="button" class="sv-mismatch-banner__btn" '
             +           'data-mismatch-index="' + m.index + '">'
-            +     'Switch to local'
+            +     SVI18n.t("Switch to local")
             +   '</button>'
             + '</div>';
     }).join('');
@@ -1479,13 +1480,13 @@ function renderLocalMismatchBanner(banner, mismatches) {
     banner.innerHTML = ''
         + '<div class="sv-mismatch-banner__hd">'
         +   '<i class="fa fa-exclamation-triangle"></i> '
-        +   'Local Plex container detected'
+        +   SVI18n.t("Local Plex container detected")
         + '</div>'
         + '<div class="sv-mismatch-banner__body">'
-        +   'A Plex container is running on this Unraid host, but Stream Viewer is reaching '
-        +   'it via a non-local URL. This can cause reliability issues '
-        +   '(NAT loopback drops, slower polls, unnecessary WAN traffic). Switch to the '
-        +   'local connection for a direct LAN path.'
+        +   (SVI18n.t("A Plex container is running on this Unraid host, but Stream Viewer is reaching") + " ")
+        +   (SVI18n.t("it via a non-local URL. This can cause reliability issues") + " ")
+        +   (SVI18n.t("(NAT loopback drops, slower polls, unnecessary WAN traffic). Switch to the") + " ")
+        +   SVI18n.t("local connection for a direct LAN path.")
         + '</div>'
         + rows;
 
@@ -1499,7 +1500,7 @@ function renderLocalMismatchBanner(banner, mismatches) {
 
 function applyLocalUrl(index, btn) {
     if (!index || index < 1) return;
-    if (btn) { btn.disabled = true; btn.textContent = 'Switching…'; }
+    if (btn) { btn.disabled = true; btn.textContent = SVI18n.t("Switching…"); }
 
     $.ajax({
         type:     'POST',
@@ -1513,13 +1514,13 @@ function applyLocalUrl(index, btn) {
 
                 checkLocalPlexMismatch();
             } else {
-                if (btn) { btn.disabled = false; btn.textContent = 'Switch to local'; }
-                showNotice('Switch to local', (data && data.error) ? String(data.error) : 'Failed to apply local URL.');
+                if (btn) { btn.disabled = false; btn.textContent = SVI18n.t("Switch to local"); }
+                showNotice(SVI18n.t("Switch to local"), (data && data.error) ? String(data.error) : SVI18n.t("Failed to apply local URL."));
             }
         },
         error: function() {
-            if (btn) { btn.disabled = false; btn.textContent = 'Switch to local'; }
-            showNotice('Switch to local', 'Failed to apply local URL. Please try again.');
+            if (btn) { btn.disabled = false; btn.textContent = SVI18n.t("Switch to local"); }
+            showNotice(SVI18n.t("Switch to local"), SVI18n.t("Failed to apply local URL. Please try again."));
         },
     });
 }
@@ -1530,13 +1531,13 @@ function addJellyfinServer() {
     var url   = $.trim((document.getElementById('svJfUrl')   || {}).value || '');
     var token = $.trim((document.getElementById('svJfToken') || {}).value || '');
 
-    if (!url)   { showNotice('Add server', 'Please enter the server URL.');  return; }
-    if (!token) { showNotice('Add server', 'Please enter the API key.');     return; }
-    if (!name)  name = 'Jellyfin Server';
+    if (!url)   { showNotice(SVI18n.t("Add server"), SVI18n.t("Please enter the server URL."));  return; }
+    if (!token) { showNotice(SVI18n.t("Add server"), SVI18n.t("Please enter the API key."));     return; }
+    if (!name)  name = SVI18n.t("Jellyfin Server");
 
     var active = cards.filter(function(c) { return !c.removed; });
     if (active.length >= window.svMaxServers) {
-        showNotice('Add server', 'Maximum ' + window.svMaxServers + ' servers reached.');
+        showNotice(SVI18n.t("Add server"), (SVI18n.t("Maximum") + " ") + window.svMaxServers + (" " + SVI18n.t("servers reached.")));
         return;
     }
 
@@ -1550,7 +1551,7 @@ function addJellyfinServer() {
     });
     if (clash) {
         showResult(document.getElementById('svJfTestResult'), false,
-                   'That URL is already configured as "' + (clash.data.name || 'a server') + '".');
+                   SVI18n.t("That URL is already configured as \"") + (clash.data.name || SVI18n.t("a server")) + '".');
         return;
     }
 
@@ -1574,12 +1575,12 @@ function testJellyfinServer() {
     if (res) res.style.display = 'none';
 
     if (!url || !token) {
-        setTimeout(function() { showResult(res, false, 'Fill in URL and API Key first.'); }, 60);
+        setTimeout(function() { showResult(res, false, SVI18n.t("Fill in URL and API Key first.")); }, 60);
         return;
     }
 
     btn.disabled = true;
-    btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Testing…';
+    btn.innerHTML = ("<i class=\"fa fa-spinner fa-spin\"></i> " + SVI18n.e("Testing…"));
 
     $.ajax({
         url:      '/plugins/streamviewer/include/streamviewer_api.php',
@@ -1597,18 +1598,18 @@ function testJellyfinServer() {
         success: function(data) {
             if (data.ok) {
                 var ver = data.version ? ' (v' + data.version + ')' : '';
-                showResult(res, true, 'Connected to ' + (data.server || type) + ver);
+                showResult(res, true, (SVI18n.t("Connected to") + " ") + (data.server || type) + ver);
             } else {
-                showResult(res, false, data.error || 'Connection failed');
+                showResult(res, false, data.error || SVI18n.t("Connection failed"));
             }
         },
         error: function(xhr) {
-            var msg = (xhr.responseJSON && xhr.responseJSON.error) ? xhr.responseJSON.error : 'Request failed';
+            var msg = (xhr.responseJSON && xhr.responseJSON.error) ? xhr.responseJSON.error : SVI18n.t("Request failed");
             showResult(res, false, msg);
         },
         complete: function() {
             btn.disabled = false;
-            btn.innerHTML = '<i class="fa fa-plug"></i> Test Connection';
+            btn.innerHTML = ("<i class=\"fa fa-plug\"></i> " + SVI18n.e("Test Connection"));
         },
     });
 }
@@ -1659,42 +1660,42 @@ function buildServerCard(data, cardIndex) {
     var typeMeta = SV_TYPES[type] || { label: type, color: '#fff' };
     var enabledClass = enabled ? ' sv-server-card--enabled' : '';
 
-    var urlReadonly    = type === 'plex' ? ' readonly title="Discovered via plex.tv"' : '';
-    var tokenReadonly  = type === 'plex' ? ' readonly title="Server token from plex.tv discovery"' : '';
+    var urlReadonly    = type === 'plex' ? (" readonly title=\"" + SVI18n.e("Discovered via plex.tv") + "\"") : '';
+    var tokenReadonly  = type === 'plex' ? (" readonly title=\"" + SVI18n.e("Server token from plex.tv discovery") + "\"") : '';
     var tokenPlaceholder = type === 'plex'
-        ? (hasToken ? 'Server token stored (from plex.tv discovery)' : '')
-        : (hasToken ? 'Token saved - type to replace' : 'Paste your API key here');
+        ? (hasToken ? SVI18n.t("Server token stored (from plex.tv discovery)") : '')
+        : (hasToken ? SVI18n.t("Token saved - type to replace") : SVI18n.t("Paste your API key here"));
 
     return '<div class="sv-server-card' + enabledClass + '" data-card-index="' + cardIndex + '">'
         + '<div class="sv-server-card-hd">'
         +   '<label class="sv-server-toggle">'
         +     '<input type="checkbox" class="sv-srv-enabled"' + (enabled ? ' checked' : '') + '>'
         +     '<span class="sv-server-badge-type" style="background:' + typeMeta.color + '22;color:' + typeMeta.color + ';border:1px solid ' + typeMeta.color + '44;font-size:.72em;font-weight:700;padding:.1em .45em;border-radius:3px;margin-right:.4rem;">' + escHtml(typeMeta.label) + '</span>'
-        +     '<span class="sv-server-toggle-label">' + escHtml(name || 'New Server') + '</span>'
+        +     '<span class="sv-server-toggle-label">' + escHtml(name || SVI18n.t("New Server")) + '</span>'
         +   '</label>'
         +   '<div class="sv-server-card-actions">'
-        +     '<button type="button" class="sv-remove-btn" title="Remove server">Remove</button>'
+        +     ("<button type=\"button\" class=\"sv-remove-btn\" title=\"" + SVI18n.e("Remove server") + "\">" + SVI18n.e("Remove") + "</button>")
         +   '</div>'
         + '</div>'
         + '<div class="sv-server-card-bd">'
         +   '<div class="sv-server-fields">'
         +     '<div class="sv-server-field">'
-        +       '<label class="sv-field-label">Type</label>'
+        +       ("<label class=\"sv-field-label\">" + SVI18n.e("Type") + "</label>")
         +       '<input type="text" class="form-control sv-srv-type-display" value="' + escHtml(typeMeta.label) + '" readonly style="opacity:.6;cursor:default;">'
         +       '<input type="hidden" class="sv-srv-type" value="' + escHtml(type) + '">'
         +     '</div>'
         +     '<div class="sv-server-field">'
-        +       '<label class="sv-field-label">Display Name</label>'
+        +       ("<label class=\"sv-field-label\">" + SVI18n.e("Display Name") + "</label>")
         +       '<input type="text" class="form-control sv-srv-name" maxlength="64" value="' + escHtml(name) + '">'
         +     '</div>'
         +     '<div class="sv-server-field sv-server-field--wide">'
-        +       '<label class="sv-field-label">Server URL'
-        +         (type === 'plex' ? ' <span class="sv-token-saved" style="color:#e5a00d;">plex.tv discovery</span>' : '') + '</label>'
+        +       ("<label class=\"sv-field-label\">" + SVI18n.e("Server URL"))
+        +         (type === 'plex' ? (" <span class=\"sv-token-saved\" style=\"color:#e5a00d;\">" + SVI18n.e("plex.tv discovery") + "</span>") : '') + '</label>'
         +       '<input type="text" class="form-control sv-srv-url" value="' + escHtml(url) + '"' + urlReadonly + '>'
         +     '</div>'
         +     '<div class="sv-server-field sv-server-field--wide">'
-        +       '<label class="sv-field-label">Token / API Key'
-        +         (hasToken ? ' <span class="sv-token-saved">✓ saved</span>' : '') + '</label>'
+        +       ("<label class=\"sv-field-label\">" + SVI18n.e("Token / API Key"))
+        +         (hasToken ? (" <span class=\"sv-token-saved\">" + SVI18n.e("✓ saved") + "</span>") : '') + '</label>'
         +       '<input type="text" class="form-control sv-srv-token sv-masked-input"'
         +         ' placeholder="' + escHtml(tokenPlaceholder) + '"'
         +         ' value="' + escHtml(tokenPh) + '"'
@@ -1719,12 +1720,12 @@ function renderListForType(type, listId, pillId) {
     if (!list) return;
     var active = cards.filter(function(c) { return !c.removed && c.data.type === type; });
     if (active.length === 0) {
-        list.innerHTML = '<div class="sv-no-servers">No ' + type + ' servers configured yet.</div>';
+        list.innerHTML = '<div class="sv-no-servers">' + SVI18n.e("No {server} servers configured yet.", { server: type }) + '</div>';
     } else {
         list.innerHTML = active.map(function(c) { return buildServerCard(c.data, c.cardIndex); }).join('');
     }
     var pill = document.getElementById(pillId);
-    if (pill) pill.textContent = 'Servers ' + active.length;
+    if (pill) pill.textContent = (SVI18n.t("Servers") + " ") + active.length;
     bindCardEventsIn(list);
 }
 
@@ -1739,7 +1740,7 @@ function bindCardEventsIn(list) {
     list.querySelectorAll('.sv-srv-name').forEach(function(inp) {
         inp.addEventListener('input', function() {
             var label = this.closest('.sv-server-card').querySelector('.sv-server-toggle-label');
-            if (label) label.textContent = this.value || 'New Server';
+            if (label) label.textContent = this.value || SVI18n.t("New Server");
             markDirty();
         });
     });
@@ -1772,13 +1773,13 @@ function showResult(el, ok, msg) {
             || lower.indexOf('failed to connect') !== -1
             || lower.indexOf('connection refused') !== -1
             || lower.indexOf('timed out') !== -1) {
-            networkHint = '\nIf your media server uses a custom Docker network (ipvlan/macvlan), '
-                + 'you need to enable: Settings → Docker → Host access to custom networks. '
-                + '(Stop Docker first, switch to Advanced View.)';
+            networkHint = ("\n" + SVI18n.t("If your media server uses a custom Docker network (ipvlan/macvlan),") + " ")
+                + (SVI18n.t("you need to enable: Settings → Docker → Host access to custom networks.") + " ")
+                + SVI18n.t("(Stop Docker first, switch to Advanced View.)");
         }
     }
 
-    el.textContent = (ok ? '✓ ' : '✗ ') + msg + networkHint;
+    el.textContent = (ok ? '✓ ' : '✗ ') + SVI18n.t(msg) + networkHint;
     el.className   = 'sv-inline-result ' + (ok ? 'sv-test-ok' : 'sv-test-err');
     if (networkHint) el.style.whiteSpace = 'pre-line';
     else el.style.whiteSpace = '';
@@ -1794,12 +1795,12 @@ function testManualServer(type, prefix) {
     if (res) res.style.display = 'none';
 
     if (!url || !token) {
-        setTimeout(function() { showResult(res, false, 'URL and API Key are required.'); }, 60);
+        setTimeout(function() { showResult(res, false, SVI18n.t("URL and API Key are required.")); }, 60);
         return;
     }
 
     btn.disabled = true;
-    btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Testing…';
+    btn.innerHTML = ("<i class=\"fa fa-spinner fa-spin\"></i> " + SVI18n.e("Testing…"));
 
     $.ajax({
         url:      SV_API,
@@ -1816,29 +1817,29 @@ function testManualServer(type, prefix) {
         dataType: 'json',
         success: function(d) {
             var ver = d.version ? ' (v' + d.version + ')' : '';
-            showResult(res, d.ok, d.ok ? 'Connected!' + ver : (d.error || 'Failed'));
+            showResult(res, d.ok, d.ok ? SVI18n.t("Connected!") + ver : (d.error || SVI18n.t("Failed")));
         },
         error: function(xhr) {
-            var msg = (xhr.responseJSON && xhr.responseJSON.error) ? xhr.responseJSON.error : 'Request failed';
+            var msg = (xhr.responseJSON && xhr.responseJSON.error) ? xhr.responseJSON.error : SVI18n.t("Request failed");
             showResult(res, false, msg);
         },
         complete: function() {
             btn.disabled = false;
-            btn.innerHTML = '<i class="fa fa-plug"></i> Test Connection';
+            btn.innerHTML = ("<i class=\"fa fa-plug\"></i> " + SVI18n.e("Test Connection"));
         },
     });
 }
 
 function addManualServer(type, prefix) {
-    var name  = $.trim(document.getElementById(prefix + 'Name').value);
+    var name  = $.trim(document.getElementById(prefix + SVI18n.t("Name")).value);
     var url   = $.trim(document.getElementById(prefix + 'Url').value);
     var token = $.trim(document.getElementById(prefix + 'Token').value);
     var res   = document.getElementById(prefix + 'TestResult');
-    if (!name)  { showResult(res, false, 'Display Name is required.'); return; }
-    if (!url)   { showResult(res, false, 'Server URL is required.'); return; }
-    if (!token) { showResult(res, false, 'API Key is required.'); return; }
+    if (!name)  { showResult(res, false, SVI18n.t("Display Name is required.")); return; }
+    if (!url)   { showResult(res, false, SVI18n.t("Server URL is required.")); return; }
+    if (!token) { showResult(res, false, SVI18n.t("API Key is required.")); return; }
     if (cards.filter(function(c){ return !c.removed; }).length >= window.svMaxServers) {
-        showResult(res, false, 'Maximum ' + window.svMaxServers + ' servers reached.'); return;
+        showResult(res, false, (SVI18n.t("Maximum") + " ") + window.svMaxServers + (" " + SVI18n.t("servers reached."))); return;
     }
 
     var clash = addCard({
@@ -1850,7 +1851,7 @@ function addManualServer(type, prefix) {
         token_placeholder: token,
     });
     if (clash) {
-        showResult(res, false, 'That URL is already configured as "' + (clash.data.name || 'a server') + '".');
+        showResult(res, false, SVI18n.t("That URL is already configured as \"") + (clash.data.name || SVI18n.t("a server")) + '".');
         return;
     }
 
@@ -1859,7 +1860,7 @@ function addManualServer(type, prefix) {
 }
 
 function clearManualServerForm(prefix) {
-    document.getElementById(prefix + 'Name').value = '';
+    document.getElementById(prefix + SVI18n.t("Name")).value = '';
     document.getElementById(prefix + 'Url').value = '';
     document.getElementById(prefix + 'Token').value = '';
     document.getElementById(prefix + 'TestResult').style.display = 'none';
@@ -1938,8 +1939,8 @@ function setTab(which) {
     if (resetBtn) {
         resetBtn.style.display = '';
         resetBtn.innerHTML = (which === 'widget')
-            ? '<i class="fa fa-undo" aria-hidden="true"></i> Reset to Defaults'
-            : '<i class="fa fa-eraser" aria-hidden="true"></i> Clear Form';
+            ? ("<i class=\"fa fa-undo\" aria-hidden=\"true\"></i> " + SVI18n.e("Reset to Defaults"))
+            : ("<i class=\"fa fa-eraser\" aria-hidden=\"true\"></i> " + SVI18n.e("Clear Form"));
     }
     try { localStorage.setItem('sv_active_tab', which); } catch(_) {}
     try { history.replaceState(null, '', '#' + which); } catch(_) {}
@@ -1996,8 +1997,8 @@ function resetDefaults() {
             cb.checked = defaults[name] === '1';
             var txt = cb.closest('.sv-r-field').querySelector('.sv-toggle-txt');
             if (txt) {
-                var isShow = txt.textContent === 'Show' || txt.textContent === 'Hide';
-                txt.textContent = cb.checked ? (isShow ? 'Show' : 'Enabled') : (isShow ? 'Hide' : 'Disabled');
+                var isShow = txt.textContent === SVI18n.t("Show") || txt.textContent === SVI18n.t("Hide");
+                txt.textContent = cb.checked ? (isShow ? SVI18n.t("Show") : SVI18n.t("Enabled")) : (isShow ? SVI18n.t("Hide") : SVI18n.t("Disabled"));
                 txt.className = 'sv-toggle-txt ' + (cb.checked ? 'on' : 'off');
             }
         });
@@ -2035,7 +2036,7 @@ function resetDefaults() {
         var oauthMsg = document.getElementById('svPlexOauthMsg');
         if (step1) step1.style.display = '';
         if (step2) step2.style.display = 'none';
-        if (oauthMsg) oauthMsg.textContent = 'Waiting for you to sign in at plex.tv…';
+        if (oauthMsg) oauthMsg.textContent = SVI18n.t("Waiting for you to sign in at plex.tv…");
         return;
     }
 }
@@ -2111,8 +2112,8 @@ function resetDefaults() {
             if (hidden) hidden.value = this.checked ? '1' : '0';
             var txt = this.closest('.sv-r-field').querySelector('.sv-toggle-txt');
             if (txt) {
-                var isShow = txt.textContent === 'Show' || txt.textContent === 'Hide';
-                txt.textContent = this.checked ? (isShow ? 'Show' : 'Enabled') : (isShow ? 'Hide' : 'Disabled');
+                var isShow = txt.textContent === SVI18n.t("Show") || txt.textContent === SVI18n.t("Hide");
+                txt.textContent = this.checked ? (isShow ? SVI18n.t("Show") : SVI18n.t("Enabled")) : (isShow ? SVI18n.t("Hide") : SVI18n.t("Disabled"));
                 txt.className = 'sv-toggle-txt ' + (this.checked ? 'on' : 'off');
             }
             markDirty();
@@ -2150,7 +2151,7 @@ function resetDefaults() {
         });
     });
 
-    ['Widget', 'Plex', 'Jellyfin', 'Emby', 'Tofa', 'Silo'].forEach(function(t) {
+    [SVI18n.t("Widget"), 'Plex', 'Jellyfin', 'Emby', 'Tofa', 'Silo'].forEach(function(t) {
         var el = document.getElementById('svTab' + t);
         if (!el) return;
         el.addEventListener('click',   function()  { setTab(t.toLowerCase()); });
@@ -2174,16 +2175,16 @@ function resetDefaults() {
     }
 
     function applyIdle() {
-        if (applyBtn) { applyBtn.disabled = false; applyBtn.innerHTML = '<i class="fa fa-check" aria-hidden="true"></i> Apply'; }
+        if (applyBtn) { applyBtn.disabled = false; applyBtn.innerHTML = ("<i class=\"fa fa-check\" aria-hidden=\"true\"></i> " + SVI18n.e("Apply")); }
     }
 
     function saveFailed(text) {
-        showNotice('Settings not saved', text);
+        showNotice(SVI18n.t("Settings not saved"), text);
         applyIdle();
     }
 
     function sendForm() {
-        if (applyBtn) { applyBtn.disabled = true; applyBtn.innerHTML = '<i class="fa fa-spinner fa-spin" aria-hidden="true"></i> Saving\u2026'; }
+        if (applyBtn) { applyBtn.disabled = true; applyBtn.innerHTML = ("<i class=\"fa fa-spinner fa-spin\" aria-hidden=\"true\"></i> " + SVI18n.e("Saving…")); }
 
         var params = $(form).serialize();
         params += '&%23apply=apply';
@@ -2198,7 +2199,7 @@ function resetDefaults() {
                 var res = null;
                 try { res = JSON.parse(text.slice(text.lastIndexOf('{"ok":'))); } catch(_) {}
                 if (!res || res.ok !== true) {
-                    saveFailed((res && res.error) ? String(res.error) : 'The server did not confirm the save. Please try again.');
+                    saveFailed((res && res.error) ? String(res.error) : SVI18n.t("The server did not confirm the save. Please try again."));
                     return;
                 }
                 var activeTab = 'widget';
@@ -2207,7 +2208,7 @@ function resetDefaults() {
                 window.location.reload();
             },
             error: function(xhr) {
-                saveFailed('Save failed (HTTP ' + (xhr.status || '?') + '). Please try again.');
+                saveFailed((SVI18n.t("Save failed (HTTP") + " ") + (xhr.status || '?') + SVI18n.t("). Please try again."));
             },
         });
     }
@@ -2221,11 +2222,11 @@ function resetDefaults() {
         var origPath = _origDbPath.replace(/\/+$/, '');
         if (_hasExistingDb && newDbPath !== origPath) {
             showWarn({
-                title:       'Change the database path?',
-                msg:         'The plugin will start with a fresh database in the new location.<br><br>'
-                           + 'Existing watch history and library data stay in the previous location:<br>'
+                title:       SVI18n.t("Change the database path?"),
+                msg:         (SVI18n.e("The plugin will start with a fresh database in the new location.") + "<br><br>")
+                           + (SVI18n.e("Existing watch history and library data stay in the previous location:") + "<br>")
                            + escHtml(origPath),
-                confirmText: 'Continue',
+                confirmText: SVI18n.t("Continue"),
                 onConfirm:   sendForm,
                 onCancel:    applyIdle,
             });
@@ -2282,9 +2283,9 @@ function resetDefaults() {
 
             eraseToggle.checked = false;
             showWarn({
-                title: 'Erase data on uninstall?',
-                msg:   'When this is enabled and you later remove the Stream Viewer plugin from Community Applications, the entire statistics database and all stored settings will be <strong>permanently deleted</strong>.<br><br>This action runs automatically at uninstall time and cannot be undone. Are you sure you want to enable this?',
-                confirmText: 'Yes, enable',
+                title: SVI18n.t("Erase data on uninstall?"),
+                msg:   (SVI18n.e("When this is enabled and you later remove the Stream Viewer plugin from Community Applications, the entire statistics database and all stored settings will be") + " <strong>" + SVI18n.e("permanently deleted") + "</strong>.<br><br>" + SVI18n.e("This action runs automatically at uninstall time and cannot be undone. Are you sure you want to enable this?")),
+                confirmText: SVI18n.t("Yes, enable"),
                 onConfirm: function() {
                     eraseToggle.checked = true;
                     eraseToggle.dispatchEvent(new Event('change', { bubbles: true }));
@@ -2297,13 +2298,13 @@ function resetDefaults() {
     if (wipeBtn) {
         wipeBtn.addEventListener('click', function() {
             showWarn({
-                title: 'Wipe statistics database?',
-                msg:   'This will <strong>permanently delete</strong> all collected watch history, server stats and cached data. Settings (server connections, refresh intervals, themes) are not affected.<br><br>The plugin will start collecting fresh data on the next poll cycle. This action cannot be undone.',
-                confirmText: 'Yes, wipe',
+                title: SVI18n.t("Wipe statistics database?"),
+                msg:   (SVI18n.e("This will") + " <strong>" + SVI18n.e("permanently delete") + "</strong> " + SVI18n.e("all collected watch history, server stats and cached data. Settings (server connections, refresh intervals, themes) are not affected.") + "<br><br>" + SVI18n.e("The plugin will start collecting fresh data on the next poll cycle. This action cannot be undone.")),
+                confirmText: SVI18n.t("Yes, wipe"),
                 onConfirm: function() {
                     wipeBtn.disabled = true;
                     var orig = wipeBtn.innerHTML;
-                    wipeBtn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Wiping...';
+                    wipeBtn.innerHTML = ("<i class=\"fa fa-spinner fa-spin\"></i> " + SVI18n.e("Wiping..."));
                     fetch('/plugins/streamviewer/include/streamviewer_api.php', {
                         method: 'POST',
                         headers: {
@@ -2317,15 +2318,15 @@ function resetDefaults() {
                         wipeBtn.innerHTML = orig;
                         if (data && data.ok) {
                             showWarn({
-                                title: 'Database wiped',
-                                msg:   'All historical data has been removed. The plugin will start fresh on the next poll.',
+                                title: SVI18n.t("Database wiped"),
+                                msg:   SVI18n.t("All historical data has been removed. The plugin will start fresh on the next poll."),
                                 confirmText: 'OK',
                                 onConfirm: function() {}
                             });
                         } else {
                             showWarn({
-                                title: 'Wipe failed',
-                                msg:   (data && data.error) ? String(data.error).replace(/[<>]/g, '') : 'Unknown error',
+                                title: SVI18n.t("Wipe failed"),
+                                msg:   (data && data.error) ? String(data.error).replace(/[<>]/g, '') : SVI18n.t("Unknown error"),
                                 confirmText: 'OK',
                                 onConfirm: function() {}
                             });
@@ -2334,7 +2335,7 @@ function resetDefaults() {
                         wipeBtn.disabled = false;
                         wipeBtn.innerHTML = orig;
                         showWarn({
-                            title: 'Wipe failed',
+                            title: SVI18n.t("Wipe failed"),
                             msg:   String(err).replace(/[<>]/g, ''),
                             confirmText: 'OK',
                             onConfirm: function() {}
