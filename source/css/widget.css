@@ -964,7 +964,8 @@
   color: var(--sv-c-text-muted);
 }
 
-.sv-pop__body { overflow-x: hidden; overflow-y: auto; padding: 8px 10px 6px; }
+.sv-pop__head, .sv-pop__stats, .sv-pop__links { flex-shrink: 0; }
+.sv-pop__body { min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 8px 10px 6px; }
 .sv-pop .sv-streams,
 .sv-pop .sv-footer  { flex-shrink: 0; }
 .sv-pop .sv-streams { overflow: visible; }

@@ -121,20 +121,29 @@ function place() {
     var w    = Math.min(460, vw - 16);
     var menu = document.getElementById('menu');
     var side = !!menu && menu.offsetHeight > menu.offsetWidth;
-    var left, top;
+    var left = side ? menu.getBoundingClientRect().right + 8 : r.right + 6 - w;
+    left = Math.max(8, Math.min(left, vw - w - 8));
+    var bottom = vh - 8;
+    var footer = document.getElementById('footer');
+    if (footer) {
+        var fr = footer.getBoundingClientRect();
+        var position = getComputedStyle(footer).position;
+        if ((position === 'fixed' || position === 'sticky') && fr.height > 0 &&
+            fr.bottom > 8 && fr.top < bottom && fr.right > left && fr.left < left + w) {
+            bottom = Math.max(8, fr.top - 8);
+        }
+    }
 
     _box.style.width = w + 'px';
-    if (side) {
-        _box.style.maxHeight = (vh - 16) + 'px';
-        left = menu.getBoundingClientRect().right;
-        top  = Math.max(8, Math.min(r.top, vh - _box.offsetHeight - 8));
-    } else {
-        left = r.right + 6 - w;
-        top  = Math.max(8, r.bottom + 8);
-        _box.style.maxHeight = Math.max(220, vh - top - 12) + 'px';
+    _box.style.maxHeight = Math.max(0, bottom - 8) + 'px';
+    var height = _box.offsetHeight;
+    var top = side ? r.top : r.bottom + 8;
+    if (!side && top + height > bottom && r.top - 8 - height >= 8) {
+        top = r.top - 8 - height;
     }
-    _box.style.left = Math.round(Math.max(8, Math.min(left, vw - w - 8))) + 'px';
-    _box.style.top  = Math.round(top) + 'px';
+    top = Math.max(8, Math.min(top, bottom - height));
+    _box.style.left = Math.round(left) + 'px';
+    _box.style.top = Math.round(top) + 'px';
 }
 
 function onMove() {
