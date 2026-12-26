@@ -63,9 +63,9 @@ function fmtRemaining(progressMs, durationMs) {
     if (leftMin >= 60) {
         var h = Math.floor(leftMin / 60);
         var m = leftMin % 60;
-        return m > 0 ? h + 'h ' + m + 'm left' : h + 'h left';
+        return m > 0 ? h + 'h ' + m + SVI18n.t("m left") : h + SVI18n.t("h left");
     }
-    return leftMin + 'm left';
+    return leftMin + SVI18n.t("m left");
 }
 
 function fmtNow() {
@@ -85,10 +85,10 @@ function esc(s) {
 
 function playTypeMeta(pt) {
     switch ((pt || '').toLowerCase()) {
-        case 'direct_play':   return { bar:'play',   badge:'play',   label:'Direct Play'   };
-        case 'direct_stream': return { bar:'stream', badge:'stream', label:'Direct Stream' };
-        case 'transcode':     return { bar:'trans',  badge:'trans',  label:'Transcode'     };
-        default:              return { bar:'play',   badge:'play',   label:'Direct Play'   };
+        case 'direct_play':   return { bar:'play',   badge:'play',   label:SVI18n.t("Direct Play")   };
+        case 'direct_stream': return { bar:'stream', badge:'stream', label:SVI18n.t("Direct Stream") };
+        case 'transcode':     return { bar:'trans',  badge:'trans',  label:SVI18n.t("Transcode")     };
+        default:              return { bar:'play',   badge:'play',   label:SVI18n.t("Direct Play")   };
     }
 }
 
@@ -298,8 +298,8 @@ function renderRow(s) {
     var barHtml = '<div class="sv-stream__bar sv-stream__bar--' + esc(barMod) + '" aria-hidden="true"></div>';
 
     var stateIcon = isPaused
-        ? '<i class="fa fa-pause sv-stream__state-icon sv-stream__state-icon--paused" title="Paused" aria-hidden="true"></i>'
-        : '<i class="fa fa-play sv-stream__state-icon sv-stream__state-icon--playing" title="Playing" aria-hidden="true"></i>';
+        ? ("<i class=\"fa fa-pause sv-stream__state-icon sv-stream__state-icon--paused\" title=\"" + SVI18n.e("Paused") + "\" aria-hidden=\"true\"></i>")
+        : ("<i class=\"fa fa-play sv-stream__state-icon sv-stream__state-icon--playing\" title=\"" + SVI18n.e("Playing") + "\" aria-hidden=\"true\"></i>");
 
     var killHtml = '';
     if (cfg.allowKill && s.can_stop !== false) {
@@ -308,7 +308,7 @@ function renderRow(s) {
             + ' data-session-key="'      + esc(s.session_key        || '') + '"'
             + ' data-server-id="'        + (parseInt(s.server_id, 10) || 0) + '"'
             + ' data-plex-session-uuid="'+ esc(s.plex_session_uuid  || '') + '"'
-            + ' title="Stop stream">'
+            + (" title=\"" + SVI18n.e("Stop stream") + "\">")
             + '<i class="fa fa-stop" aria-hidden="true"></i>'
             + '</button>';
     }
@@ -327,7 +327,7 @@ function renderRow(s) {
 
     var transHtml = '';
     if (cfg.showTranscode) {
-        var tLabel = isPaused ? 'Paused' : ptm.label;
+        var tLabel = isPaused ? SVI18n.t("Paused") : ptm.label;
         var tMod   = isPaused ? 'paused' : ptm.badge;
         var resSuffix = '';
         if (!isPaused && ptm.bar === 'trans' && s.resolution_label) {
@@ -364,7 +364,7 @@ function renderRow(s) {
           + '&u=' + encodeURIComponent(s.thumb_url)
         : '';
     var thumbHtml = thumbSrc
-        ? '<img class="sv-stream__thumb-img" src="' + thumbSrc + '" alt="Cover" loading="lazy">'
+        ? '<img class="sv-stream__thumb-img" src="' + thumbSrc + ("\" alt=\"" + SVI18n.e("Cover") + "\" loading=\"lazy\">")
         : '<div class="sv-stream__thumb-placeholder">' + mediaIcon(s.media_type) + '</div>';
     var descHtml = s.summary
         ? '<p class="sv-stream__desc">' + esc(s.summary) + '</p>'
@@ -375,12 +375,12 @@ function renderRow(s) {
         var sumCls = cfg.summaryOpen ? 'sv-stream__row3' : 'sv-stream__row3 sv-stream__row3--collapsed';
         var sumArrow = '&#9660;';
         badgesHtml = '<div class="' + sumCls + '">'
-            + '<div class="sv-stream__row3-hd"><span style="font-size:.7em;opacity:.55;">Synopsis</span> <span class="sv-stream__row3-arrow">' + sumArrow + '</span></div>'
+            + ("<div class=\"sv-stream__row3-hd\"><span style=\"font-size:.7em;opacity:.55;\">" + SVI18n.e("Synopsis") + "</span> <span class=\"sv-stream__row3-arrow\">") + sumArrow + '</span></div>'
             + '<div class="sv-stream__row3-bd">' + thumbColHtml + descHtml + '</div>'
             + '</div>';
     }
 
-    var userHtml = '<span class="sv-stream__user">' + esc(s.user || 'Unknown') + '</span>';
+    var userHtml = '<span class="sv-stream__user">' + esc(s.user || SVI18n.t("Unknown")) + '</span>';
 
     var deviceHtml = '';
     if (cfg.showDevice && s.device) {
@@ -448,7 +448,7 @@ function renderRow(s) {
         if (s.subtitle_language) {
             var subLabel = s.subtitle_language;
             if (s.subtitle_codec) subLabel += ' (' + s.subtitle_codec.toUpperCase() + ')';
-            tags.push('<span class="sv-dtag sv-dtag--sub">Sub: ' + esc(subLabel) + '</span>');
+            tags.push(("<span class=\"sv-dtag sv-dtag--sub\">" + SVI18n.e("Sub:") + " ") + esc(subLabel) + '</span>');
         }
         if (s.hw_accel && s.hw_accel !== 'none') {
             tags.push('<span class="sv-dtag sv-dtag--hw">HW: ' + esc(s.hw_accel.toUpperCase()) + '</span>');
@@ -456,7 +456,7 @@ function renderRow(s) {
             tags.push('<span class="sv-dtag sv-dtag--hw">HW: SW</span>');
         }
         if (s.transcode_reasons) tags.push('<span class="sv-dtag sv-dtag--reason">' + esc(s.transcode_reasons) + '</span>');
-        if (s.transcode_buffer_pct > 0) tags.push('<span class="sv-dtag">Buffer: ' + esc(s.transcode_buffer_pct.toFixed(0)) + '%</span>');
+        if (s.transcode_buffer_pct > 0) tags.push(("<span class=\"sv-dtag\">" + SVI18n.e("Buffer:") + " ") + esc(s.transcode_buffer_pct.toFixed(0)) + '%</span>');
 
         if (tags.length > 0) {
             detailsHtml = '<div class="sv-stream__details">'
@@ -487,7 +487,7 @@ function renderRow(s) {
                         : '')
                 +   (cfg.showChart
                         ? ('<div class="sv-stream__card-footer">'
-                +           '<span class="sv-stream__sparkline-label">Bandwidth</span>'
+                +           ("<span class=\"sv-stream__sparkline-label\">" + SVI18n.e("Bandwidth") + "</span>")
                 +           buildSparkline(_bandwidthHistory[rowKey(s)] || [])
                 +           '<span class="sv-stream__bandwidth-now">'
                 +             (s.bandwidth_kbps > 0 ? esc(fmtBitrate(s.bandwidth_kbps)) : '0 kbps')
@@ -498,7 +498,7 @@ function renderRow(s) {
             : (barHtml + badgesRowHtml + titleHtml + subHtml + detailsHtml
                 + (cfg.showChart
                     ? ('<div class="sv-stream__chart-row">'
-                +       '<span class="sv-stream__chart-row-label">BW</span>'
+                +       ("<span class=\"sv-stream__chart-row-label\">" + SVI18n.e("BW") + "</span>")
                 +       buildSparkline(_bandwidthHistory[rowKey(s)] || [])
                 +       '<span class="sv-stream__bandwidth-now">'
                 +         (s.bandwidth_kbps > 0 ? esc(fmtBitrate(s.bandwidth_kbps)) : '0 kbps')
@@ -518,7 +518,7 @@ function buildSkeletons() {
         + '<div class="sv-loading__bar"></div>'
         + '<div class="sv-loading__bar"></div>'
         + '</div>'
-        + '<span class="sv-loading__text">Fetching streams...</span>'
+        + ("<span class=\"sv-loading__text\">" + SVI18n.e("Fetching streams...") + "</span>")
         + '</div>';
 }
 
@@ -596,7 +596,7 @@ function patchRow(el, s) {
 
     var trans = el.querySelector('.sv-stream__transcode');
     if (trans) {
-        var tLabel = isPaused ? 'Paused' : ptm.label;
+        var tLabel = isPaused ? SVI18n.t("Paused") : ptm.label;
         var tMod   = isPaused ? 'paused' : ptm.badge;
         var wantTransClass = 'sv-stream__transcode sv-stream__transcode--' + tMod;
         if (trans.className !== wantTransClass) trans.className = wantTransClass;
@@ -617,14 +617,14 @@ function patchRow(el, s) {
             if (stateIcon) stateIcon.parentNode.removeChild(stateIcon);
             var pi = document.createElement('i');
             pi.className = 'fa fa-pause sv-stream__state-icon sv-stream__state-icon--paused';
-            pi.title = 'Paused';
+            pi.title = SVI18n.t("Paused");
             pi.setAttribute('aria-hidden', 'true');
             if (titleSpan) mainDiv.insertBefore(pi, titleSpan);
         } else if (!isPaused && !hasPlay) {
             if (stateIcon) stateIcon.parentNode.removeChild(stateIcon);
             var pl = document.createElement('i');
             pl.className = 'fa fa-play sv-stream__state-icon sv-stream__state-icon--playing';
-            pl.title = 'Playing';
+            pl.title = SVI18n.t("Playing");
             pl.setAttribute('aria-hidden', 'true');
             if (titleSpan) mainDiv.insertBefore(pl, titleSpan);
         }
@@ -650,8 +650,8 @@ function patchRow(el, s) {
 
     var bufferTags = el.querySelectorAll('.sv-dtag');
     bufferTags.forEach(function(tag) {
-        if (tag.textContent.indexOf('Buffer:') === 0 && s.transcode_buffer_pct > 0) {
-            var wantBuf = 'Buffer: ' + s.transcode_buffer_pct.toFixed(0) + '%';
+        if (tag.textContent.indexOf(SVI18n.t("Buffer:")) === 0 && s.transcode_buffer_pct > 0) {
+            var wantBuf = (SVI18n.t("Buffer:") + " ") + s.transcode_buffer_pct.toFixed(0) + '%';
             if (tag.textContent !== wantBuf) tag.textContent = wantBuf;
         }
     });
@@ -677,7 +677,10 @@ function renderStreams(sessions, lastActivity) {
             var laEl = emptyState.querySelector('#sv-last-activity');
             if (laEl) {
                 if (lastActivity && lastActivity.user && lastActivity.title) {
-                    laEl.textContent = 'Last stream ' + lastActivity.ago + ' by ' + lastActivity.user + ' \u2013 ' + lastActivity.title;
+                    var ago = String(lastActivity.ago || '').replace(/^(\d+)([smhd]) ago$/, function (match, count, unit) {
+                        return SVI18n.t('{count}' + unit + ' ago', { count: count });
+                    });
+                    laEl.textContent = SVI18n.t('Last stream {ago} by {user} – {title}', { ago: ago, user: lastActivity.user, title: lastActivity.title });
                     laEl.title = laEl.textContent;
                     laEl.style.display = '';
                 } else {
@@ -749,10 +752,10 @@ function svWidgetConfirm(opts) {
         return Promise.resolve(window.confirm((opts.title ? opts.title + '\n\n' : '') + (opts.message || '')));
     }
 
-    titleEl.textContent = opts.title   || 'Confirm';
+    titleEl.textContent = opts.title   || SVI18n.t("Confirm");
     msgEl.textContent   = opts.message || '';
     okBtn.textContent     = opts.okLabel     || 'OK';
-    cancelBtn.textContent = opts.cancelLabel || 'Cancel';
+    cancelBtn.textContent = opts.cancelLabel || SVI18n.t("Cancel");
 
     return new Promise(function(resolve) {
         function cleanup(result) {
@@ -792,13 +795,13 @@ function onKillClick(e) {
     var serverId        = parseInt(btn.dataset.serverId, 10) || 0;
     var plexSessionUuid = btn.dataset.plexSessionUuid || '';
     var titleEl         = row && row.querySelector('.sv-stream__title');
-    var title           = titleEl ? titleEl.textContent : (sessionId || 'this stream');
+    var title           = titleEl ? titleEl.textContent : (sessionId || SVI18n.t("this stream"));
 
     svWidgetConfirm({
-        title:    'Stop stream',
-        message:  'Stop stream "' + title + '"? This will immediately disconnect the user.',
-        okLabel:  'Stop',
-        cancelLabel: 'Cancel',
+        title:    SVI18n.t("Stop stream"),
+        message:  SVI18n.t('Stop stream "{title}"? This will immediately disconnect the user.', { title: title }),
+        okLabel:  SVI18n.t("Stop"),
+        cancelLabel: SVI18n.t("Cancel"),
     }).then(function(ok) {
         if (!ok) return;
         doKillSession(btn, row, serverId, sessionId, sessionKey, plexSessionUuid);
@@ -849,16 +852,16 @@ function doKillSession(btn, row, serverId, sessionId, sessionKey, plexSessionUui
                 }, 3500);
             } else {
                 btn.disabled = false;
-                btn.innerHTML = 'STOP';
-                alert('Failed to stop stream: ' + ((data && data.error) ? data.error : 'Unknown error'));
+                btn.innerHTML = SVI18n.t("STOP");
+                alert((SVI18n.t("Failed to stop stream:") + " ") + ((data && data.error) ? SVI18n.t(data.error) : SVI18n.t("Unknown error")));
             }
         },
         error: function(xhr) {
             btn.disabled = false;
-            btn.innerHTML = 'STOP';
+            btn.innerHTML = SVI18n.t("STOP");
             var msg = (xhr.responseJSON && xhr.responseJSON.error)
-                ? xhr.responseJSON.error : (xhr.statusText || 'Request failed');
-            alert('Error stopping stream: ' + msg);
+                ? SVI18n.t(xhr.responseJSON.error) : (xhr.statusText || SVI18n.t("Request failed"));
+            alert((SVI18n.t("Error stopping stream:") + " ") + msg);
         },
     });
 }
@@ -890,13 +893,13 @@ function updateErrorIndicator(stats) {
     for (var i = 0; i < totalCount; i++) {
         if ((stats[i].status || '') === 'online') continue;
         errCount++;
-        if (stats[i].name) reasons.push(stats[i].name + ': ' + (stats[i].error || 'unreachable'));
+        if (stats[i].name) reasons.push(stats[i].name + ': ' + SVI18n.t(stats[i].error || 'unreachable'));
     }
     var eb = DOM.errBadge();
     var ec = DOM.errCount();
     if (eb) {
         eb.style.display = errCount > 0 ? '' : 'none';
-        eb.title = reasons.length ? reasons.join('\n') : 'One or more servers unreachable';
+        eb.title = reasons.length ? reasons.join('\n') : SVI18n.t("One or more servers unreachable");
     }
     if (ec) ec.textContent   = String(errCount);
 
@@ -973,7 +976,7 @@ function buildBandwidthStat() {
     var ceiling = _cfg.bwCapacityKbps > 0 ? _cfg.bwCapacityKbps : 1000000;
     var pct = Math.min(100, (total / ceiling) * 100);
     return '<span class="sv-docker-stat sv-docker-stat--bw">'
-        + '<span class="sv-docker-stat__label">TOTAL BW</span>'
+        + ("<span class=\"sv-docker-stat__label\">" + SVI18n.e("TOTAL BW") + "</span>")
         + '<span class="sv-docker-stat__bar"><span class="sv-docker-stat__fill sv-docker-stat__fill--bw" style="width:' + pct.toFixed(1) + '%;"></span></span>'
         + '<span class="sv-docker-stat__val">' + fmtBitrate(total) + '</span>'
         + '</span>';
@@ -1106,7 +1109,7 @@ function reloadOnce() {
 
 function showRetry() {
     var ts = DOM.timestamp();
-    if (ts) ts.textContent = fmtNow() + ' (retry in ' + Math.ceil((_backoffUntil - Date.now()) / 1000) + 's)';
+    if (ts) ts.textContent = fmtNow() + (" " + SVI18n.t("(retry in") + " ") + Math.ceil((_backoffUntil - Date.now()) / 1000) + 's)';
 }
 
 function renderUnreachable() {
@@ -1114,7 +1117,7 @@ function renderUnreachable() {
     if (!container) return;
     container.innerHTML = buildSkeletons();
     var text = container.querySelector('.sv-loading__text');
-    if (text) text.textContent = 'Connection problem, retrying...';
+    if (text) text.textContent = SVI18n.t("Connection problem, retrying...");
     if (_emptyStateEl) _emptyStateEl.style.display = 'none';
 }
 
@@ -1191,7 +1194,7 @@ function fetchSessions(onDone) {
 
         error: function(xhr, status) {
             var msg = (xhr.responseJSON && xhr.responseJSON.error)
-                ? xhr.responseJSON.error : (status || 'Request failed');
+                ? SVI18n.t(xhr.responseJSON.error) : (status || SVI18n.t("Request failed"));
 
             if (xhr.status === 403 && !_reloadScheduled) {
                 if (!_denied) {
@@ -1321,9 +1324,9 @@ function renderNoServers() {
     container.innerHTML = ''
         + '<div class="sv-no-servers-state">'
         + '<i class="fa fa-server sv-no-servers-icon" aria-hidden="true"></i>'
-        + '<span class="sv-no-servers-title">No media servers configured</span>'
+        + ("<span class=\"sv-no-servers-title\">" + SVI18n.e("No media servers configured") + "</span>")
         + '<a class="sv-no-servers-btn" href="/Settings/StreamViewerSettings">'
-        + '<i class="fa fa-cog"></i>&nbsp;Open Settings'
+        + ("<i class=\"fa fa-cog\"></i>&nbsp;" + SVI18n.e("Open Settings"))
         + '</a>'
         + '</div>';
     if (_emptyStateEl) _emptyStateEl.style.display = 'none';

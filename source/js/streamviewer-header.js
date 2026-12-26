@@ -66,6 +66,8 @@ function StreamViewerButton(){
 
         var link = navItem.querySelector('a');
         if(link){
+            link.title = SVI18n.t('Active Streams');
+            link.setAttribute('aria-label', SVI18n.t('Active Streams'));
             var img = link.querySelector('img, b.system, i.system, b.fa');
             if(img){
                 var svg = document.createElementNS('http://www.w3.org/2000/svg','svg');

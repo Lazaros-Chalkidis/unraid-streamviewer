@@ -6,6 +6,9 @@ Tabs="false"
 Title="Stream Viewer"
 ---
 <?php
+require_once '/usr/local/emhttp/plugins/streamviewer/include/streamviewer_i18n.php';
+sv_i18n_init($locale ?? '');
+
 /* ============================================================================
    STREAM VIEWER
    Copyright (C) 2026 Lazaros Chalkidis
@@ -19,7 +22,7 @@ $cfg = @parse_plugin_cfg('streamviewer', true) ?: [];
 $asset_ver = StreamViewerEndpoint::assetVer();
 
 $statsEnabled = (($cfg['STATS_ENABLED'] ?? '0') === '1');
-$svt_geo_off  = (($cfg['STATS_GEO_LOOKUP'] ?? '0') === '1') ? '' : 'Lookup is off. Turn on Viewer locations in Settings.';
+$svt_geo_off  = (($cfg['STATS_GEO_LOOKUP'] ?? '0') === '1') ? '' : sv_t('Lookup is off. Turn on Viewer locations in Settings.');
 
 $svt_active_types = StreamViewerEndpoint::activeServerTypes();
 $svt_type_labels  = ['plex' => 'Plex', 'jellyfin' => 'Jellyfin', 'emby' => 'Emby', 'tofa' => 'Tofa', 'silo' => 'Silo'];
@@ -60,34 +63,35 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
 
 <link rel="stylesheet" type="text/css" href="/plugins/streamviewer/css/widget.css<?= $asset_ver ?>">
 <link rel="stylesheet" type="text/css" href="/plugins/streamviewer/css/tool.css<?= $asset_ver ?>">
+<?= sv_i18n_script() ?>
 <script>window.svToolConfig = <?= $tile_config_json ?>;</script>
 
 <div class="svt-wrapper<?= $lightClass ?>">
 
   <div class="svt-tabs">
     <div class="svt-tab active" id="svtTabDashboard" role="button" tabindex="0">
-      <span class="svt-tabicon"><i class="fa fa-bar-chart" aria-hidden="true"></i></span> Dashboard
+      <span class="svt-tabicon"><i class="fa fa-bar-chart" aria-hidden="true"></i></span> <?= sv_e('Dashboard') ?>
     </div>
     <div class="svt-tab" id="svtTabLibraries" role="button" tabindex="0">
-      <span class="svt-tabicon"><i class="fa fa-film" aria-hidden="true"></i></span> Libraries
+      <span class="svt-tabicon"><i class="fa fa-film" aria-hidden="true"></i></span> <?= sv_e('Libraries') ?>
     </div>
     <div class="svt-tab" id="svtTabUsers" role="button" tabindex="0">
-      <span class="svt-tabicon"><i class="fa fa-users" aria-hidden="true"></i></span> Users
+      <span class="svt-tabicon"><i class="fa fa-users" aria-hidden="true"></i></span> <?= sv_e('Users') ?>
     </div>
     <div class="svt-tab" id="svtTabHistory" role="button" tabindex="0">
-      <span class="svt-tabicon"><i class="fa fa-history" aria-hidden="true"></i></span> History
+      <span class="svt-tabicon"><i class="fa fa-history" aria-hidden="true"></i></span> <?= sv_e('History') ?>
     </div>
     <div class="svt-tab" id="svtTabDownloads" role="button" tabindex="0">
-      <span class="svt-tabicon"><i class="fa fa-download" aria-hidden="true"></i></span> Downloads
+      <span class="svt-tabicon"><i class="fa fa-download" aria-hidden="true"></i></span> <?= sv_e('Downloads') ?>
     </div>
     <div class="svt-tab" id="svtTabGraphs" role="button" tabindex="0">
-      <span class="svt-tabicon"><i class="fa fa-line-chart" aria-hidden="true"></i></span> Graphs
+      <span class="svt-tabicon"><i class="fa fa-line-chart" aria-hidden="true"></i></span> <?= sv_e('Graphs') ?>
     </div>
     <div class="svt-tab" id="svtTabAlerts" role="button" tabindex="0">
-      <span class="svt-tabicon"><i class="fa fa-lightbulb-o" aria-hidden="true"></i></span> Insights
+      <span class="svt-tabicon"><i class="fa fa-lightbulb-o" aria-hidden="true"></i></span> <?= sv_e('Insights') ?>
     </div>
     <div class="svt-tab svt-tab--right" id="svtTabLive" role="button" tabindex="0">
-      <span class="svt-tabicon"><i class="fa fa-play-circle" aria-hidden="true"></i></span> Active Stream/s
+      <span class="svt-tabicon"><i class="fa fa-play-circle" aria-hidden="true"></i></span> <?= sv_e('Active Stream/s') ?>
     </div>
   </div>
 
@@ -99,7 +103,7 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
         <div class="svt-header__left">
           <img src="/plugins/streamviewer/img/streamviewer.png" class="svt-header__icon" alt="">
           <div>
-            <h2 class="svt-header__title">Active Stream/s</h2>
+            <h2 class="svt-header__title"><?= sv_e('Active Stream/s') ?></h2>
             <span class="svt-header__sub sv-refresh-indicator">
               <span class="sv-pulse" id="sv-pulse" aria-hidden="true"></span>
               <svg class="sv-ts-icon" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
@@ -109,10 +113,10 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
         </div>
         <div class="svt-header__right">
           <div class="svt-header__icons">
-            <a href="#" id="sv-manual-refresh" title="Refresh streams" aria-label="Refresh streams">
+            <a href="#" id="sv-manual-refresh" title="<?= sv_e('Refresh streams') ?>" aria-label="<?= sv_e('Refresh streams') ?>">
               <i class="fa fa-fw fa-refresh control" aria-hidden="true"></i>
             </a>
-            <a href="/Settings/StreamViewerSettings" id="sv-settings-icon" title="Stream Viewer Settings" aria-label="Stream Viewer Settings">
+            <a href="/Settings/StreamViewerSettings" id="sv-settings-icon" title="<?= sv_e('Stream Viewer Settings') ?>" aria-label="<?= sv_e('Stream Viewer Settings') ?>">
               <i class="fa fa-fw fa-cog control" aria-hidden="true"></i>
             </a>
           </div>
@@ -121,53 +125,53 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
 
       <div class="svll-overview">
         <div class="svll-stat svll-stat--orange">
-          <div class="svll-stat__label">Total Active Stream/s</div>
+          <div class="svll-stat__label"><?= sv_e('Total Active Stream/s') ?></div>
           <div class="svll-stat__value" id="svll-total-streams">0</div>
         </div>
         <div class="svll-stat svll-stat--blue">
-          <div class="svll-stat__label">Unique Users</div>
+          <div class="svll-stat__label"><?= sv_e('Unique Users') ?></div>
           <div class="svll-stat__value" id="svll-unique-users">0</div>
         </div>
         <div class="svll-stat svll-stat--teal">
-          <div class="svll-stat__label">Average stream bitrate</div>
+          <div class="svll-stat__label"><?= sv_e('Average stream bitrate') ?></div>
           <div class="svll-stat__value" id="svll-avg-bitrate">0 kbps</div>
         </div>
         <div class="svll-stat svll-stat--amber">
-          <div class="svll-stat__label">Buffering</div>
+          <div class="svll-stat__label"><?= sv_e('Buffering') ?></div>
           <div class="svll-stat__value" id="svll-buffering">0</div>
         </div>
         <div class="svll-stat svll-stat--green">
-          <div class="svll-stat__label">Total CPU</div>
+          <div class="svll-stat__label"><?= sv_e('Total CPU') ?></div>
           <div class="svll-stat__value" id="svll-total-cpu">0%</div>
         </div>
         <div class="svll-stat svll-stat--purple">
-          <div class="svll-stat__label">Total RAM</div>
+          <div class="svll-stat__label"><?= sv_e('Total RAM') ?></div>
           <div class="svll-stat__value" id="svll-total-ram">0 MB</div>
         </div>
         <div class="svll-stat svll-stat--rose">
-          <div class="svll-stat__label">Total Bandwidth</div>
+          <div class="svll-stat__label"><?= sv_e('Total Bandwidth') ?></div>
           <div class="svll-stat__value" id="svll-total-bw">0 kbps</div>
         </div>
       </div>
 
       <div class="svll-types">
         <div class="svll-type" data-type="direct">
-          <div class="svll-type__head">Direct play</div>
+          <div class="svll-type__head"><?= sv_e('Direct play') ?></div>
           <div class="svll-type__bar"><span class="svll-type__fill svll-type__fill--direct" id="svll-bar-direct"></span></div>
           <div class="svll-type__pct" id="svll-pct-direct">0%</div>
         </div>
         <div class="svll-type" data-type="stream">
-          <div class="svll-type__head">Direct stream</div>
+          <div class="svll-type__head"><?= sv_e('Direct stream') ?></div>
           <div class="svll-type__bar"><span class="svll-type__fill svll-type__fill--stream" id="svll-bar-stream"></span></div>
           <div class="svll-type__pct" id="svll-pct-stream">0%</div>
         </div>
         <div class="svll-type" data-type="transcode">
-          <div class="svll-type__head">Transcode</div>
+          <div class="svll-type__head"><?= sv_e('Transcode') ?></div>
           <div class="svll-type__bar"><span class="svll-type__fill svll-type__fill--transcode" id="svll-bar-transcode"></span></div>
           <div class="svll-type__pct" id="svll-pct-transcode">0%</div>
         </div>
         <div class="svll-type" data-type="remote">
-          <div class="svll-type__head">Remote</div>
+          <div class="svll-type__head"><?= sv_e('Remote') ?></div>
           <div class="svll-type__bar"><span class="svll-type__fill svll-type__fill--remote" id="svll-bar-remote"></span></div>
           <div class="svll-type__pct" id="svll-pct-remote">0%</div>
         </div>
@@ -175,10 +179,10 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
 
       <div class="sv-widget-wrap sv-large-view<?= $lightClass ? ' sv-light' : '' ?>">
         <div class="sv-body sv-collapsible">
-          <div id="sv-streams-container" class="sv-streams" role="list" aria-live="polite" aria-label="Active streams">
+          <div id="sv-streams-container" class="sv-streams" role="list" aria-live="polite" aria-label="<?= sv_e('Active streams') ?>">
             <div class="sv-empty-state" id="sv-empty-state">
               <i class="fa fa-circle-o sv-empty-icon" aria-hidden="true"></i>
-              <span>No active streams</span>
+              <span><?= sv_e('No active streams') ?></span>
               <span class="sv-last-activity" id="sv-last-activity" style="display:none;"></span>
             </div>
           </div>
@@ -192,11 +196,11 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
               <div class="sv-w-confirm-icon">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#e5a00d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
               </div>
-              <div class="sv-w-confirm-title" id="svWidgetConfirmTitle">Stop stream</div>
+              <div class="sv-w-confirm-title" id="svWidgetConfirmTitle"><?= sv_e('Stop stream') ?></div>
               <div class="sv-w-confirm-msg" id="svWidgetConfirmMsg"></div>
             </div>
             <div class="sv-w-confirm-footer">
-              <button type="button" class="sv-w-confirm-cancel" id="svWidgetConfirmCancel">Cancel</button>
+              <button type="button" class="sv-w-confirm-cancel" id="svWidgetConfirmCancel"><?= sv_e('Cancel') ?></button>
               <button type="button" class="sv-w-confirm-ok" id="svWidgetConfirmOk">OK</button>
             </div>
           </div>
@@ -207,10 +211,10 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
 <?php if (!$statsEnabled): ?>
     <div class="svt-disabled" id="svtDisabledMsg">
       <div class="svt-disabled-icon"><i class="fa fa-bar-chart" aria-hidden="true"></i></div>
-      <h2>Statistics are not enabled</h2>
-      <p>To use this page, enable watch history in
-         <a href="/Settings/StreamViewerSettings">Stream Viewer Settings</a>
-         under the Statistics section.</p>
+      <h2><?= sv_e('Statistics are not enabled') ?></h2>
+      <p><?= sv_e('To use this page, enable watch history in') ?>
+         <a href="/Settings/StreamViewerSettings"><?= sv_e('Stream Viewer Settings') ?></a>
+         <?= sv_e('under the Statistics section.') ?></p>
     </div>
 <?php else: ?>
 
@@ -220,74 +224,74 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
       <div class="svt-header__left">
         <img src="/plugins/streamviewer/img/streamviewer.png" class="svt-header__icon" alt="">
         <div>
-          <h2 class="svt-header__title">Stream Viewer Statistics and Active Stream/s</h2>
-          <span class="svt-header__sub" id="svt-subtitle">Loading...</span>
+          <h2 class="svt-header__title"><?= sv_e('Stream Viewer Statistics and Active Stream/s') ?></h2>
+          <span class="svt-header__sub" id="svt-subtitle"><?= sv_e('Loading...') ?></span>
         </div>
       </div>
       <div class="svt-header__right">
         <div class="svt-header__icons">
-          <a href="#" id="svt-refresh-btn" title="Refresh statistics" aria-label="Refresh statistics">
+          <a href="#" id="svt-refresh-btn" title="<?= sv_e('Refresh statistics') ?>" aria-label="<?= sv_e('Refresh statistics') ?>">
             <i class="fa fa-fw fa-refresh control" aria-hidden="true"></i>
           </a>
-          <a href="/Settings/StreamViewerSettings" title="Stream Viewer Settings" aria-label="Stream Viewer Settings">
+          <a href="/Settings/StreamViewerSettings" title="<?= sv_e('Stream Viewer Settings') ?>" aria-label="<?= sv_e('Stream Viewer Settings') ?>">
             <i class="fa fa-fw fa-cog control" aria-hidden="true"></i>
           </a>
         </div>
-        <select id="svt-period" class="svt-select svt-select--sm" aria-label="Time period">
-          <option value="7d">Last 7 days</option>
-          <option value="30d" selected>Last 30 days</option>
-          <option value="90d">Last 90 days</option>
-          <option value="180d">Last 180 days</option>
-          <option value="365d">Last 365 days</option>
-          <option value="all">All time</option>
+        <select id="svt-period" class="svt-select svt-select--sm" aria-label="<?= sv_e('Time period') ?>">
+          <option value="7d"><?= sv_e('Last 7 days') ?></option>
+          <option value="30d" selected><?= sv_e('Last 30 days') ?></option>
+          <option value="90d"><?= sv_e('Last 90 days') ?></option>
+          <option value="180d"><?= sv_e('Last 180 days') ?></option>
+          <option value="365d"><?= sv_e('Last 365 days') ?></option>
+          <option value="all"><?= sv_e('All time') ?></option>
         </select>
       </div>
     </div>
 
     <div class="svt-cards" id="svt-cards">
       <div class="svt-card">
-        <div class="svt-card__label">Total plays</div>
+        <div class="svt-card__label"><?= sv_e('Total plays') ?></div>
         <div class="svt-card__value" id="svt-total-plays">-</div>
       </div>
       <div class="svt-card">
-        <div class="svt-card__label">Hours watched</div>
+        <div class="svt-card__label"><?= sv_e('Hours watched') ?></div>
         <div class="svt-card__value" id="svt-hours">-</div>
       </div>
       <div class="svt-card">
-        <div class="svt-card__label">Unique users</div>
+        <div class="svt-card__label"><?= sv_e('Unique users') ?></div>
         <div class="svt-card__value" id="svt-users">-</div>
       </div>
       <div class="svt-card">
-        <div class="svt-card__label">Peak concurrent</div>
+        <div class="svt-card__label"><?= sv_e('Peak concurrent') ?></div>
         <div class="svt-card__value" id="svt-peak">-</div>
       </div>
     </div>
 
     <div class="svt-play-types" id="svt-play-types">
       <div class="svt-pt" id="svt-pt-dp">
-        <span class="svt-pt__label">Direct play</span>
+        <span class="svt-pt__label"><?= sv_e('Direct play') ?></span>
         <div class="svt-pt__bar"><div class="svt-pt__fill svt-pt__fill--dp" id="svt-pt-dp-fill"></div></div>
         <span class="svt-pt__pct" id="svt-pt-dp-pct">0%</span>
       </div>
       <div class="svt-pt" id="svt-pt-ds">
-        <span class="svt-pt__label">Direct stream</span>
+        <span class="svt-pt__label"><?= sv_e('Direct stream') ?></span>
         <div class="svt-pt__bar"><div class="svt-pt__fill svt-pt__fill--ds" id="svt-pt-ds-fill"></div></div>
         <span class="svt-pt__pct" id="svt-pt-ds-pct">0%</span>
       </div>
       <div class="svt-pt" id="svt-pt-tc">
-        <span class="svt-pt__label">Transcode</span>
+        <span class="svt-pt__label"><?= sv_e('Transcode') ?></span>
         <div class="svt-pt__bar"><div class="svt-pt__fill svt-pt__fill--tc" id="svt-pt-tc-fill"></div></div>
         <span class="svt-pt__pct" id="svt-pt-tc-pct">0%</span>
       </div>
       <div class="svt-pt" id="svt-pt-rm">
-        <span class="svt-pt__label">Remote</span>
+        <span class="svt-pt__label"><?= sv_e('Remote') ?></span>
         <div class="svt-pt__bar"><div class="svt-pt__fill svt-pt__fill--rm" id="svt-pt-rm-fill"></div></div>
         <span class="svt-pt__pct" id="svt-pt-rm-pct">0%</span>
       </div>
     </div>
 
     <div class="svt-section">
-      <h3 class="svt-section__title">Daily streams <span class="svt-period-text" id="svt-chart-period">last 30 days</span></h3>
+      <h3 class="svt-section__title"><?= sv_e('Daily streams') ?> <span class="svt-period-text" id="svt-chart-period"><?= sv_e('last 30 days') ?></span></h3>
       <div class="svt-chart-wrap">
         <canvas id="svt-daily-chart"></canvas>
       </div>
@@ -295,34 +299,34 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
 
     <div class="svt-leaderboards">
       <div class="svt-section svt-section--half">
-        <h3 class="svt-section__title">Most watched</h3>
+        <h3 class="svt-section__title"><?= sv_e('Most watched') ?></h3>
         <div class="svt-list" id="svt-top-media">
-          <div class="svt-list__empty">No data</div>
+          <div class="svt-list__empty"><?= sv_e('No data') ?></div>
         </div>
       </div>
       <div class="svt-section svt-section--half">
-        <h3 class="svt-section__title">Top users</h3>
+        <h3 class="svt-section__title"><?= sv_e('Top users') ?></h3>
         <div class="svt-list" id="svt-top-users">
-          <div class="svt-list__empty">No data</div>
+          <div class="svt-list__empty"><?= sv_e('No data') ?></div>
         </div>
       </div>
     </div>
 
     <div class="svt-section">
       <div class="svt-section__header">
-        <h3 class="svt-section__title">Recent history</h3>
+        <h3 class="svt-section__title"><?= sv_e('Recent history') ?></h3>
         <div class="svt-filters">
-          <select id="svt-filter-server" class="svt-select svt-select--sm" aria-label="Filter by server">
-            <option value="">All servers</option>
+          <select id="svt-filter-server" class="svt-select svt-select--sm" aria-label="<?= sv_e('Filter by server') ?>">
+            <option value=""><?= sv_e('All servers') ?></option>
             <?php foreach ($svt_active_types as $t): ?>
             <option value="<?= htmlspecialchars($t) ?>"><?= htmlspecialchars($svt_type_labels[$t]) ?></option>
             <?php endforeach; ?>
           </select>
-          <select id="svt-filter-play" class="svt-select svt-select--sm" aria-label="Filter by play type">
-            <option value="">All types</option>
-            <option value="direct_play">Direct Play</option>
-            <option value="direct_stream">Direct Stream</option>
-            <option value="transcode">Transcode</option>
+          <select id="svt-filter-play" class="svt-select svt-select--sm" aria-label="<?= sv_e('Filter by play type') ?>">
+            <option value=""><?= sv_e('All types') ?></option>
+            <option value="direct_play"><?= sv_e('Direct Play') ?></option>
+            <option value="direct_stream"><?= sv_e('Direct Stream') ?></option>
+            <option value="transcode"><?= sv_e('Transcode') ?></option>
           </select>
         </div>
       </div>
@@ -330,17 +334,17 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
       <table class="svt-table" id="svt-history-table">
           <thead>
             <tr>
-              <th>Date</th>
-              <th>User</th>
-              <th>Title</th>
-              <th>Server</th>
-              <th>Play type</th>
+              <th><?= sv_e('Date') ?></th>
+              <th><?= sv_e('User') ?></th>
+              <th><?= sv_e('Title') ?></th>
+              <th><?= sv_e('Server') ?></th>
+              <th><?= sv_e('Play type') ?></th>
               <th>IP</th>
-              <th>Duration</th>
+              <th><?= sv_e('Duration') ?></th>
             </tr>
           </thead>
           <tbody id="svt-history-body">
-            <tr><td colspan="7" class="svt-table__empty">Loading...</td></tr>
+            <tr><td colspan="7" class="svt-table__empty"><?= sv_e('Loading...') ?></td></tr>
           </tbody>
         </table>
       </div>
@@ -354,16 +358,16 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
         <div class="svt-header__left">
           <img src="/plugins/streamviewer/img/streamviewer.png" class="svt-header__icon" alt="">
           <div>
-            <h2 class="svt-header__title">Libraries overview</h2>
-            <span class="svt-header__sub">Content breakdown from your media servers</span>
+            <h2 class="svt-header__title"><?= sv_e('Libraries overview') ?></h2>
+            <span class="svt-header__sub"><?= sv_e('Content breakdown from your media servers') ?></span>
           </div>
         </div>
         <div class="svt-header__right">
           <div class="svt-header__icons">
-            <a href="#" id="svt-lib-sync-btn" title="Sync libraries" aria-label="Sync libraries">
+            <a href="#" id="svt-lib-sync-btn" title="<?= sv_e('Sync libraries') ?>" aria-label="<?= sv_e('Sync libraries') ?>">
               <i class="fa fa-fw fa-refresh control" aria-hidden="true"></i>
             </a>
-            <a href="/Settings/StreamViewerSettings" title="Settings" aria-label="Settings">
+            <a href="/Settings/StreamViewerSettings" title="<?= sv_e('Settings') ?>" aria-label="<?= sv_e('Settings') ?>">
               <i class="fa fa-fw fa-cog control" aria-hidden="true"></i>
             </a>
           </div>
@@ -372,15 +376,15 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
 
       <div class="svt-cards" id="svt-lib-summary">
         <div class="svt-card">
-          <div class="svt-card__label">Total items</div>
+          <div class="svt-card__label"><?= sv_e('Total items') ?></div>
           <div class="svt-card__value" id="svt-lib-total">-</div>
         </div>
         <div class="svt-card">
-          <div class="svt-card__label">Libraries</div>
+          <div class="svt-card__label"><?= sv_e('Libraries') ?></div>
           <div class="svt-card__value" id="svt-lib-count">-</div>
         </div>
         <div class="svt-card">
-          <div class="svt-card__label">Servers</div>
+          <div class="svt-card__label"><?= sv_e('Servers') ?></div>
           <div class="svt-card__value" id="svt-lib-servers">-</div>
         </div>
       </div>
@@ -388,21 +392,21 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
       <div id="svt-lib-servers-container"></div>
 
       <div class="svt-section">
-        <h3 class="svt-section__title">Recently added</h3>
+        <h3 class="svt-section__title"><?= sv_e('Recently added') ?></h3>
         <div class="svt-table-wrap">
           <table class="svt-table" id="svt-lib-recent-table">
             <thead>
               <tr>
-                <th>Added</th>
-                <th>Title</th>
-                <th>Type</th>
-                <th>Server</th>
-                <th>Library</th>
-                <th>Status</th>
+                <th><?= sv_e('Added') ?></th>
+                <th><?= sv_e('Title') ?></th>
+                <th><?= sv_e('Type') ?></th>
+                <th><?= sv_e('Server') ?></th>
+                <th><?= sv_e('Library') ?></th>
+                <th><?= sv_e('Status') ?></th>
               </tr>
             </thead>
             <tbody id="svt-lib-recent-body">
-              <tr><td colspan="6" class="svt-table__empty">Loading...</td></tr>
+              <tr><td colspan="6" class="svt-table__empty"><?= sv_e('Loading...') ?></td></tr>
             </tbody>
           </table>
         </div>
@@ -416,51 +420,51 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
         <div class="svt-header__left">
           <img src="/plugins/streamviewer/img/streamviewer.png" class="svt-header__icon" alt="">
           <div>
-            <h2 class="svt-header__title">Users overview</h2>
-            <span class="svt-header__sub">Activity breakdown per user</span>
+            <h2 class="svt-header__title"><?= sv_e('Users overview') ?></h2>
+            <span class="svt-header__sub"><?= sv_e('Activity breakdown per user') ?></span>
           </div>
         </div>
         <div class="svt-header__right">
           <div class="svt-header__icons">
-            <a href="#" id="svt-users-refresh-btn" title="Refresh" aria-label="Refresh">
+            <a href="#" id="svt-users-refresh-btn" title="<?= sv_e('Refresh') ?>" aria-label="<?= sv_e('Refresh') ?>">
               <i class="fa fa-fw fa-refresh control" aria-hidden="true"></i>
             </a>
-            <a href="/Settings/StreamViewerSettings" title="Settings" aria-label="Settings">
+            <a href="/Settings/StreamViewerSettings" title="<?= sv_e('Settings') ?>" aria-label="<?= sv_e('Settings') ?>">
               <i class="fa fa-fw fa-cog control" aria-hidden="true"></i>
             </a>
           </div>
-          <select id="svt-users-period" class="svt-select svt-select--sm" aria-label="Time period">
-            <option value="7d">Last 7 days</option>
-            <option value="30d" selected>Last 30 days</option>
-            <option value="90d">Last 90 days</option>
-            <option value="180d">Last 180 days</option>
-            <option value="365d">Last 365 days</option>
-            <option value="all">All time</option>
+          <select id="svt-users-period" class="svt-select svt-select--sm" aria-label="<?= sv_e('Time period') ?>">
+            <option value="7d"><?= sv_e('Last 7 days') ?></option>
+            <option value="30d" selected><?= sv_e('Last 30 days') ?></option>
+            <option value="90d"><?= sv_e('Last 90 days') ?></option>
+            <option value="180d"><?= sv_e('Last 180 days') ?></option>
+            <option value="365d"><?= sv_e('Last 365 days') ?></option>
+            <option value="all"><?= sv_e('All time') ?></option>
           </select>
         </div>
       </div>
 
       <div class="svt-cards">
         <div class="svt-card">
-          <div class="svt-card__label">Total users</div>
+          <div class="svt-card__label"><?= sv_e('Total users') ?></div>
           <div class="svt-card__value" id="svt-u-total">-</div>
         </div>
         <div class="svt-card">
-          <div class="svt-card__label">Most active</div>
+          <div class="svt-card__label"><?= sv_e('Most active') ?></div>
           <div class="svt-card__value svt-card__value--sm" id="svt-u-most-active">-</div>
         </div>
         <div class="svt-card">
-          <div class="svt-card__label">Avg plays / user</div>
+          <div class="svt-card__label"><?= sv_e('Avg plays / user') ?></div>
           <div class="svt-card__value" id="svt-u-avg-plays">-</div>
         </div>
         <div class="svt-card">
-          <div class="svt-card__label">Avg hours / user</div>
+          <div class="svt-card__label"><?= sv_e('Avg hours / user') ?></div>
           <div class="svt-card__value" id="svt-u-avg-hours">-</div>
         </div>
       </div>
 
       <div id="svt-users-container">
-        <div class="svt-table__empty">Loading...</div>
+        <div class="svt-table__empty"><?= sv_e('Loading...') ?></div>
       </div>
 
     </div>
@@ -470,72 +474,72 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
         <div class="svt-header__left">
           <img src="/plugins/streamviewer/img/streamviewer.png" class="svt-header__icon" alt="">
           <div>
-            <h2 class="svt-header__title">Watch history</h2>
-            <span class="svt-header__sub">Complete playback log across all servers</span>
+            <h2 class="svt-header__title"><?= sv_e('Watch history') ?></h2>
+            <span class="svt-header__sub"><?= sv_e('Complete playback log across all servers') ?></span>
           </div>
         </div>
         <div class="svt-header__right">
           <div class="svt-header__icons">
-            <a href="#" id="svt-hist-refresh-btn" title="Refresh" aria-label="Refresh">
+            <a href="#" id="svt-hist-refresh-btn" title="<?= sv_e('Refresh') ?>" aria-label="<?= sv_e('Refresh') ?>">
               <i class="fa fa-fw fa-refresh control" aria-hidden="true"></i>
             </a>
-            <a href="/Settings/StreamViewerSettings" title="Settings" aria-label="Settings">
+            <a href="/Settings/StreamViewerSettings" title="<?= sv_e('Settings') ?>" aria-label="<?= sv_e('Settings') ?>">
               <i class="fa fa-fw fa-cog control" aria-hidden="true"></i>
             </a>
           </div>
           <div class="svt-hist-filters" id="svt-hist-filters">
-            <select id="svt-hist-period" class="svt-select svt-select--sm" aria-label="Period">
-              <option value="7d">Last 7 days</option>
-              <option value="30d" selected>Last 30 days</option>
-              <option value="90d">Last 90 days</option>
-              <option value="180d">Last 180 days</option>
-              <option value="365d">Last 365 days</option>
-              <option value="all">All time</option>
+            <select id="svt-hist-period" class="svt-select svt-select--sm" aria-label="<?= sv_e('Period') ?>">
+              <option value="7d"><?= sv_e('Last 7 days') ?></option>
+              <option value="30d" selected><?= sv_e('Last 30 days') ?></option>
+              <option value="90d"><?= sv_e('Last 90 days') ?></option>
+              <option value="180d"><?= sv_e('Last 180 days') ?></option>
+              <option value="365d"><?= sv_e('Last 365 days') ?></option>
+              <option value="all"><?= sv_e('All time') ?></option>
             </select>
-            <select id="svt-hist-server" class="svt-select svt-select--sm" aria-label="Server">
-              <option value="">All servers</option>
+            <select id="svt-hist-server" class="svt-select svt-select--sm" aria-label="<?= sv_e('Server') ?>">
+              <option value=""><?= sv_e('All servers') ?></option>
               <?php foreach ($svt_active_types as $t): ?>
               <option value="<?= htmlspecialchars($t) ?>"><?= htmlspecialchars($svt_type_labels[$t]) ?></option>
               <?php endforeach; ?>
             </select>
-            <select id="svt-hist-user" class="svt-select svt-select--sm" aria-label="User">
-              <option value="">All users</option>
+            <select id="svt-hist-user" class="svt-select svt-select--sm" aria-label="<?= sv_e('User') ?>">
+              <option value=""><?= sv_e('All users') ?></option>
             </select>
-            <select id="svt-hist-play" class="svt-select svt-select--sm" aria-label="Play type">
-              <option value="">All types</option>
-              <option value="direct_play">Direct Play</option>
-              <option value="direct_stream">Direct Stream</option>
-              <option value="transcode">Transcode</option>
+            <select id="svt-hist-play" class="svt-select svt-select--sm" aria-label="<?= sv_e('Play type') ?>">
+              <option value=""><?= sv_e('All types') ?></option>
+              <option value="direct_play"><?= sv_e('Direct Play') ?></option>
+              <option value="direct_stream"><?= sv_e('Direct Stream') ?></option>
+              <option value="transcode"><?= sv_e('Transcode') ?></option>
             </select>
-            <select id="svt-hist-media" class="svt-select svt-select--sm" aria-label="Media type">
-              <option value="">All media</option>
-              <option value="movie">Movies</option>
-              <option value="episode">Episodes</option>
-              <option value="track">Music</option>
+            <select id="svt-hist-media" class="svt-select svt-select--sm" aria-label="<?= sv_e('Media type') ?>">
+              <option value=""><?= sv_e('All media') ?></option>
+              <option value="movie"><?= sv_e('Movies') ?></option>
+              <option value="episode"><?= sv_e('Episodes') ?></option>
+              <option value="track"><?= sv_e('Music') ?></option>
             </select>
           </div>
           <div class="svt-hist-search-row">
-            <input type="text" id="svt-hist-search" class="svt-hist-search" placeholder="Search..." aria-label="Search title">
-            <button id="svt-hist-export" class="svt-hist-export-btn" title="Export CSV">Export CSV</button>
+            <input type="text" id="svt-hist-search" class="svt-hist-search" placeholder="<?= sv_e('Search...') ?>" aria-label="<?= sv_e('Search title') ?>">
+            <button id="svt-hist-export" class="svt-hist-export-btn" title="<?= sv_e('Export CSV') ?>"><?= sv_e('Export CSV') ?></button>
           </div>
         </div>
       </div>
 
       <div class="svt-cards">
         <div class="svt-card">
-          <div class="svt-card__label">Total entries</div>
+          <div class="svt-card__label"><?= sv_e('Total entries') ?></div>
           <div class="svt-card__value" id="svt-h-total">-</div>
         </div>
         <div class="svt-card">
-          <div class="svt-card__label">Total watch time</div>
+          <div class="svt-card__label"><?= sv_e('Total watch time') ?></div>
           <div class="svt-card__value" id="svt-h-time">-</div>
         </div>
         <div class="svt-card">
-          <div class="svt-card__label">Avg duration</div>
+          <div class="svt-card__label"><?= sv_e('Avg duration') ?></div>
           <div class="svt-card__value" id="svt-h-avg">-</div>
         </div>
         <div class="svt-card">
-          <div class="svt-card__label">Remote %</div>
+          <div class="svt-card__label"><?= sv_e('Remote %') ?></div>
           <div class="svt-card__value" id="svt-h-remote">-</div>
         </div>
       </div>
@@ -545,17 +549,17 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
           <table class="svt-table" id="svt-hist-table">
             <thead>
               <tr>
-                <th>Date</th>
-                <th>User</th>
-                <th>Title</th>
-                <th>Server</th>
-                <th>Play type</th>
+                <th><?= sv_e('Date') ?></th>
+                <th><?= sv_e('User') ?></th>
+                <th><?= sv_e('Title') ?></th>
+                <th><?= sv_e('Server') ?></th>
+                <th><?= sv_e('Play type') ?></th>
                 <th>IP</th>
-                <th>Duration</th>
+                <th><?= sv_e('Duration') ?></th>
               </tr>
             </thead>
             <tbody id="svt-hist-body">
-              <tr><td colspan="7" class="svt-table__empty">Loading...</td></tr>
+              <tr><td colspan="7" class="svt-table__empty"><?= sv_e('Loading...') ?></td></tr>
             </tbody>
           </table>
           </div>
@@ -569,76 +573,76 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
         <div class="svt-header__left">
           <img src="/plugins/streamviewer/img/streamviewer.png" class="svt-header__icon" alt="">
           <div>
-            <h2 class="svt-header__title">Downloads</h2>
-            <span class="svt-header__sub">Files downloaded from Jellyfin and Emby for offline use</span>
+            <h2 class="svt-header__title"><?= sv_e('Downloads') ?></h2>
+            <span class="svt-header__sub"><?= sv_e('Files downloaded from Jellyfin and Emby for offline use') ?></span>
           </div>
         </div>
         <div class="svt-header__right">
           <div class="svt-header__icons">
-            <a href="#" id="svt-dl-refresh-btn" title="Refresh" aria-label="Refresh">
+            <a href="#" id="svt-dl-refresh-btn" title="<?= sv_e('Refresh') ?>" aria-label="<?= sv_e('Refresh') ?>">
               <i class="fa fa-fw fa-refresh control" aria-hidden="true"></i>
             </a>
-            <a href="/Settings/StreamViewerSettings" title="Settings" aria-label="Settings">
+            <a href="/Settings/StreamViewerSettings" title="<?= sv_e('Settings') ?>" aria-label="<?= sv_e('Settings') ?>">
               <i class="fa fa-fw fa-cog control" aria-hidden="true"></i>
             </a>
           </div>
-          <select id="svt-dl-period" class="svt-select svt-select--sm" aria-label="Time period">
-            <option value="7d">Last 7 days</option>
-            <option value="30d" selected>Last 30 days</option>
-            <option value="90d">Last 90 days</option>
-            <option value="180d">Last 180 days</option>
-            <option value="365d">Last 365 days</option>
-            <option value="all">All time</option>
+          <select id="svt-dl-period" class="svt-select svt-select--sm" aria-label="<?= sv_e('Time period') ?>">
+            <option value="7d"><?= sv_e('Last 7 days') ?></option>
+            <option value="30d" selected><?= sv_e('Last 30 days') ?></option>
+            <option value="90d"><?= sv_e('Last 90 days') ?></option>
+            <option value="180d"><?= sv_e('Last 180 days') ?></option>
+            <option value="365d"><?= sv_e('Last 365 days') ?></option>
+            <option value="all"><?= sv_e('All time') ?></option>
           </select>
         </div>
       </div>
 
       <div class="svt-cards">
         <div class="svt-card">
-          <div class="svt-card__label">Downloads</div>
+          <div class="svt-card__label"><?= sv_e('Downloads') ?></div>
           <div class="svt-card__value" id="svt-dl-total">-</div>
         </div>
         <div class="svt-card">
-          <div class="svt-card__label">Unique users</div>
+          <div class="svt-card__label"><?= sv_e('Unique users') ?></div>
           <div class="svt-card__value" id="svt-dl-users">-</div>
         </div>
         <div class="svt-card">
-          <div class="svt-card__label">Episodes</div>
+          <div class="svt-card__label"><?= sv_e('Episodes') ?></div>
           <div class="svt-card__value" id="svt-dl-episodes">-</div>
         </div>
         <div class="svt-card">
-          <div class="svt-card__label">Movies</div>
+          <div class="svt-card__label"><?= sv_e('Movies') ?></div>
           <div class="svt-card__value" id="svt-dl-movies">-</div>
         </div>
       </div>
 
       <div class="svt-leaderboards">
         <div class="svt-section svt-section--half">
-          <h3 class="svt-section__title">Most downloaded</h3>
+          <h3 class="svt-section__title"><?= sv_e('Most downloaded') ?></h3>
           <div class="svt-list" id="svt-dl-top-media">
-            <div class="svt-list__empty">No data</div>
+            <div class="svt-list__empty"><?= sv_e('No data') ?></div>
           </div>
         </div>
         <div class="svt-section svt-section--half">
-          <h3 class="svt-section__title">Top downloaders</h3>
+          <h3 class="svt-section__title"><?= sv_e('Top downloaders') ?></h3>
           <div class="svt-list" id="svt-dl-top-users">
-            <div class="svt-list__empty">No data</div>
+            <div class="svt-list__empty"><?= sv_e('No data') ?></div>
           </div>
         </div>
       </div>
 
       <div class="svt-section">
         <div class="svt-section__header">
-          <h3 class="svt-section__title">Recent downloads</h3>
+          <h3 class="svt-section__title"><?= sv_e('Recent downloads') ?></h3>
           <div class="svt-filters">
-            <select id="svt-dl-server" class="svt-select svt-select--sm" aria-label="Filter by server">
-              <option value="">All servers</option>
+            <select id="svt-dl-server" class="svt-select svt-select--sm" aria-label="<?= sv_e('Filter by server') ?>">
+              <option value=""><?= sv_e('All servers') ?></option>
               <?php foreach ($svt_active_types as $t): if (!in_array($t, ['jellyfin', 'emby'], true)) continue; ?>
               <option value="<?= htmlspecialchars($t) ?>"><?= htmlspecialchars($svt_type_labels[$t]) ?></option>
               <?php endforeach; ?>
             </select>
-            <select id="svt-dl-user" class="svt-select svt-select--sm" aria-label="Filter by user">
-              <option value="">All users</option>
+            <select id="svt-dl-user" class="svt-select svt-select--sm" aria-label="<?= sv_e('Filter by user') ?>">
+              <option value=""><?= sv_e('All users') ?></option>
             </select>
           </div>
         </div>
@@ -646,15 +650,15 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
           <table class="svt-table" id="svt-dl-table">
             <thead>
               <tr>
-                <th>Date</th>
-                <th>User</th>
-                <th>Title</th>
-                <th>Server</th>
-                <th>Device</th>
+                <th><?= sv_e('Date') ?></th>
+                <th><?= sv_e('User') ?></th>
+                <th><?= sv_e('Title') ?></th>
+                <th><?= sv_e('Server') ?></th>
+                <th><?= sv_e('Device') ?></th>
               </tr>
             </thead>
             <tbody id="svt-dl-body">
-              <tr><td colspan="5" class="svt-table__empty">Loading...</td></tr>
+              <tr><td colspan="5" class="svt-table__empty"><?= sv_e('Loading...') ?></td></tr>
             </tbody>
           </table>
         </div>
@@ -662,7 +666,7 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
       </div>
 
       <?php if (in_array('plex', $svt_active_types, true)): ?>
-      <div class="svt-section svt-section--note">Plex does not keep a download log, so Plex servers are not included here.</div>
+      <div class="svt-section svt-section--note"><?= sv_e('Plex does not keep a download log, so Plex servers are not included here.') ?></div>
       <?php endif; ?>
 
     </div>
@@ -672,26 +676,26 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
         <div class="svt-header__left">
           <img src="/plugins/streamviewer/img/streamviewer.png" class="svt-header__icon" alt="">
           <div>
-            <h2 class="svt-header__title">Graphs</h2>
-            <span class="svt-header__sub">Visual analytics for your media servers</span>
+            <h2 class="svt-header__title"><?= sv_e('Graphs') ?></h2>
+            <span class="svt-header__sub"><?= sv_e('Visual analytics for your media servers') ?></span>
           </div>
         </div>
         <div class="svt-header__right">
           <div class="svt-header__icons">
-            <a href="#" id="svt-graph-refresh-btn" title="Refresh" aria-label="Refresh">
+            <a href="#" id="svt-graph-refresh-btn" title="<?= sv_e('Refresh') ?>" aria-label="<?= sv_e('Refresh') ?>">
               <i class="fa fa-fw fa-refresh control" aria-hidden="true"></i>
             </a>
-            <a href="/Settings/StreamViewerSettings" title="Settings" aria-label="Settings">
+            <a href="/Settings/StreamViewerSettings" title="<?= sv_e('Settings') ?>" aria-label="<?= sv_e('Settings') ?>">
               <i class="fa fa-fw fa-cog control" aria-hidden="true"></i>
             </a>
           </div>
-          <select id="svt-graph-period" class="svt-select svt-select--sm" aria-label="Time period">
-            <option value="7d">Last 7 days</option>
-            <option value="30d" selected>Last 30 days</option>
-            <option value="90d">Last 90 days</option>
-            <option value="180d">Last 180 days</option>
-            <option value="365d">Last 365 days</option>
-            <option value="all">All time</option>
+          <select id="svt-graph-period" class="svt-select svt-select--sm" aria-label="<?= sv_e('Time period') ?>">
+            <option value="7d"><?= sv_e('Last 7 days') ?></option>
+            <option value="30d" selected><?= sv_e('Last 30 days') ?></option>
+            <option value="90d"><?= sv_e('Last 90 days') ?></option>
+            <option value="180d"><?= sv_e('Last 180 days') ?></option>
+            <option value="365d"><?= sv_e('Last 365 days') ?></option>
+            <option value="all"><?= sv_e('All time') ?></option>
           </select>
         </div>
       </div>
@@ -699,16 +703,16 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
       <div class="svt-graph-row">
         <div class="svt-graph-card">
           <div class="svt-graph-card__hd">
-            <span class="svt-graph-card__title">Watch time over days</span>
-            <span class="svt-graph-card__sub">Hours watched per day</span>
+            <span class="svt-graph-card__title"><?= sv_e('Watch time over days') ?></span>
+            <span class="svt-graph-card__sub"><?= sv_e('Hours watched per day') ?></span>
           </div>
           <div class="svt-graph-legend" id="svt-gr-legend-wt"></div>
           <div class="svt-graph-canvas-wrap"><canvas id="svt-gr-watchtime"></canvas></div>
         </div>
         <div class="svt-graph-card">
           <div class="svt-graph-card__hd">
-            <span class="svt-graph-card__title">Peak viewing hours</span>
-            <span class="svt-graph-card__sub">When your users watch the most</span>
+            <span class="svt-graph-card__title"><?= sv_e('Peak viewing hours') ?></span>
+            <span class="svt-graph-card__sub"><?= sv_e('When your users watch the most') ?></span>
           </div>
           <div class="svt-graph-canvas-wrap"><canvas id="svt-gr-peak"></canvas></div>
         </div>
@@ -717,16 +721,16 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
       <div class="svt-graph-row">
         <div class="svt-graph-card">
           <div class="svt-graph-card__hd">
-            <span class="svt-graph-card__title">Play type distribution</span>
-            <span class="svt-graph-card__sub">How content is delivered</span>
+            <span class="svt-graph-card__title"><?= sv_e('Play type distribution') ?></span>
+            <span class="svt-graph-card__sub"><?= sv_e('How content is delivered') ?></span>
           </div>
           <div class="svt-graph-legend" id="svt-gr-legend-pt"></div>
           <div class="svt-graph-canvas-wrap"><canvas id="svt-gr-playtype"></canvas></div>
         </div>
         <div class="svt-graph-card">
           <div class="svt-graph-card__hd">
-            <span class="svt-graph-card__title">Media type breakdown</span>
-            <span class="svt-graph-card__sub">Movies vs TV shows vs music</span>
+            <span class="svt-graph-card__title"><?= sv_e('Media type breakdown') ?></span>
+            <span class="svt-graph-card__sub"><?= sv_e('Movies vs TV shows vs music') ?></span>
           </div>
           <div class="svt-graph-legend" id="svt-gr-legend-mt"></div>
           <div class="svt-graph-canvas-wrap"><canvas id="svt-gr-mediatype"></canvas></div>
@@ -736,15 +740,15 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
       <div class="svt-graph-row">
         <div class="svt-graph-card">
           <div class="svt-graph-card__hd">
-            <span class="svt-graph-card__title">User activity</span>
-            <span class="svt-graph-card__sub">Hours watched per user</span>
+            <span class="svt-graph-card__title"><?= sv_e('User activity') ?></span>
+            <span class="svt-graph-card__sub"><?= sv_e('Hours watched per user') ?></span>
           </div>
           <div class="svt-graph-canvas-wrap svt-graph-canvas-wrap--tall"><canvas id="svt-gr-users"></canvas></div>
         </div>
         <div class="svt-graph-card">
           <div class="svt-graph-card__hd">
-            <span class="svt-graph-card__title">Local vs remote</span>
-            <span class="svt-graph-card__sub">Connection origin over time</span>
+            <span class="svt-graph-card__title"><?= sv_e('Local vs remote') ?></span>
+            <span class="svt-graph-card__sub"><?= sv_e('Connection origin over time') ?></span>
           </div>
           <div class="svt-graph-legend" id="svt-gr-legend-lr"></div>
           <div class="svt-graph-canvas-wrap"><canvas id="svt-gr-localremote"></canvas></div>
@@ -753,8 +757,8 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
 
       <div class="svt-graph-card">
         <div class="svt-graph-card__hd">
-          <span class="svt-graph-card__title">Bandwidth usage</span>
-          <span class="svt-graph-card__sub">Estimated average bandwidth per day (Mbps)</span>
+          <span class="svt-graph-card__title"><?= sv_e('Bandwidth usage') ?></span>
+          <span class="svt-graph-card__sub"><?= sv_e('Estimated average bandwidth per day (Mbps)') ?></span>
         </div>
         <div class="svt-graph-canvas-wrap svt-graph-canvas-wrap--short"><canvas id="svt-gr-bandwidth"></canvas></div>
       </div>
@@ -762,15 +766,15 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
       <div class="svt-graph-row">
         <div class="svt-graph-card">
           <div class="svt-graph-card__hd">
-            <span class="svt-graph-card__title">Plays by day of week</span>
-            <span class="svt-graph-card__sub">Which days your users watch the most</span>
+            <span class="svt-graph-card__title"><?= sv_e('Plays by day of week') ?></span>
+            <span class="svt-graph-card__sub"><?= sv_e('Which days your users watch the most') ?></span>
           </div>
           <div class="svt-graph-canvas-wrap"><canvas id="svt-gr-dow"></canvas></div>
         </div>
         <div class="svt-graph-card">
           <div class="svt-graph-card__hd">
-            <span class="svt-graph-card__title">Monthly plays</span>
-            <span class="svt-graph-card__sub">Plays and watch time per month</span>
+            <span class="svt-graph-card__title"><?= sv_e('Monthly plays') ?></span>
+            <span class="svt-graph-card__sub"><?= sv_e('Plays and watch time per month') ?></span>
           </div>
           <div class="svt-graph-canvas-wrap"><canvas id="svt-gr-monthly"></canvas></div>
         </div>
@@ -779,15 +783,15 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
       <div class="svt-graph-row">
         <div class="svt-graph-card">
           <div class="svt-graph-card__hd">
-            <span class="svt-graph-card__title">Top devices</span>
-            <span class="svt-graph-card__sub">Most used platforms and players</span>
+            <span class="svt-graph-card__title"><?= sv_e('Top devices') ?></span>
+            <span class="svt-graph-card__sub"><?= sv_e('Most used platforms and players') ?></span>
           </div>
           <div class="svt-graph-canvas-wrap svt-graph-canvas-wrap--tall"><canvas id="svt-gr-devices"></canvas></div>
         </div>
         <div class="svt-graph-card">
           <div class="svt-graph-card__hd">
-            <span class="svt-graph-card__title">Library activity</span>
-            <span class="svt-graph-card__sub">Plays per server and content type</span>
+            <span class="svt-graph-card__title"><?= sv_e('Library activity') ?></span>
+            <span class="svt-graph-card__sub"><?= sv_e('Plays per server and content type') ?></span>
           </div>
           <div class="svt-graph-canvas-wrap svt-graph-canvas-wrap--tall"><canvas id="svt-gr-libraries"></canvas></div>
         </div>
@@ -795,8 +799,8 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
 
       <div class="svt-graph-card">
         <div class="svt-graph-card__hd">
-          <span class="svt-graph-card__title">Concurrent streams</span>
-          <span class="svt-graph-card__sub">Peak simultaneous streams per day</span>
+          <span class="svt-graph-card__title"><?= sv_e('Concurrent streams') ?></span>
+          <span class="svt-graph-card__sub"><?= sv_e('Peak simultaneous streams per day') ?></span>
         </div>
         <div class="svt-graph-canvas-wrap svt-graph-canvas-wrap--short"><canvas id="svt-gr-concurrent"></canvas></div>
       </div>
@@ -804,16 +808,16 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
       <div class="svt-graph-row">
         <div class="svt-graph-card">
           <div class="svt-graph-card__hd">
-            <span class="svt-graph-card__title">Source resolution</span>
-            <span class="svt-graph-card__sub">Resolution of files on disk</span>
+            <span class="svt-graph-card__title"><?= sv_e('Source resolution') ?></span>
+            <span class="svt-graph-card__sub"><?= sv_e('Resolution of files on disk') ?></span>
           </div>
           <div class="svt-graph-legend" id="svt-gr-legend-srcres"></div>
           <div class="svt-graph-canvas-wrap"><canvas id="svt-gr-srcres"></canvas></div>
         </div>
         <div class="svt-graph-card">
           <div class="svt-graph-card__hd">
-            <span class="svt-graph-card__title">Stream resolution</span>
-            <span class="svt-graph-card__sub">Resolution delivered to clients</span>
+            <span class="svt-graph-card__title"><?= sv_e('Stream resolution') ?></span>
+            <span class="svt-graph-card__sub"><?= sv_e('Resolution delivered to clients') ?></span>
           </div>
           <div class="svt-graph-legend" id="svt-gr-legend-stmres"></div>
           <div class="svt-graph-canvas-wrap"><canvas id="svt-gr-stmres"></canvas></div>
@@ -822,8 +826,8 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
 
       <div class="svt-graph-card">
         <div class="svt-graph-card__hd">
-          <span class="svt-graph-card__title">Watch completion</span>
-          <span class="svt-graph-card__sub">How much of each title viewers actually watched</span>
+          <span class="svt-graph-card__title"><?= sv_e('Watch completion') ?></span>
+          <span class="svt-graph-card__sub"><?= sv_e('How much of each title viewers actually watched') ?></span>
         </div>
         <div class="svt-graph-canvas-wrap svt-graph-canvas-wrap--short"><canvas id="svt-gr-completion"></canvas></div>
       </div>
@@ -831,15 +835,15 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
       <div class="svt-graph-row">
         <div class="svt-graph-card">
           <div class="svt-graph-card__hd">
-            <span class="svt-graph-card__title">Plays by country</span>
-            <span class="svt-graph-card__sub"><?= $svt_geo_off ?: 'Where your remote viewers are located' ?></span>
+            <span class="svt-graph-card__title"><?= sv_e('Plays by country') ?></span>
+            <span class="svt-graph-card__sub"><?= $svt_geo_off ?: sv_e('Where your remote viewers are located') ?></span>
           </div>
           <div class="svt-graph-canvas-wrap svt-graph-canvas-wrap--tall"><canvas id="svt-gr-country"></canvas></div>
         </div>
         <div class="svt-graph-card">
           <div class="svt-graph-card__hd">
-            <span class="svt-graph-card__title">Top locations</span>
-            <span class="svt-graph-card__sub"><?= $svt_geo_off ?: 'Most active cities' ?></span>
+            <span class="svt-graph-card__title"><?= sv_e('Top locations') ?></span>
+            <span class="svt-graph-card__sub"><?= $svt_geo_off ?: sv_e('Most active cities') ?></span>
           </div>
           <div class="svt-graph-canvas-wrap svt-graph-canvas-wrap--tall"><canvas id="svt-gr-locations"></canvas></div>
         </div>
@@ -853,51 +857,51 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
         <div class="svt-header__left">
           <img src="/plugins/streamviewer/img/streamviewer.png" class="svt-header__icon" alt="">
           <div>
-            <h2 class="svt-header__title">Insights</h2>
-            <span class="svt-header__sub">Insights and warnings from your streaming data</span>
+            <h2 class="svt-header__title"><?= sv_e('Insights') ?></h2>
+            <span class="svt-header__sub"><?= sv_e('Insights and warnings from your streaming data') ?></span>
           </div>
         </div>
         <div class="svt-header__right">
           <div class="svt-header__icons">
-            <a href="#" id="svt-alerts-refresh-btn" title="Refresh" aria-label="Refresh">
+            <a href="#" id="svt-alerts-refresh-btn" title="<?= sv_e('Refresh') ?>" aria-label="<?= sv_e('Refresh') ?>">
               <i class="fa fa-fw fa-refresh control" aria-hidden="true"></i>
             </a>
-            <a href="/Settings/StreamViewerSettings" title="Settings" aria-label="Settings">
+            <a href="/Settings/StreamViewerSettings" title="<?= sv_e('Settings') ?>" aria-label="<?= sv_e('Settings') ?>">
               <i class="fa fa-fw fa-cog control" aria-hidden="true"></i>
             </a>
           </div>
-          <select id="svt-alerts-period" class="svt-select svt-select--sm" aria-label="Period">
-            <option value="7d">Last 7 days</option>
-            <option value="30d" selected>Last 30 days</option>
-            <option value="90d">Last 90 days</option>
-            <option value="180d">Last 180 days</option>
-            <option value="365d">Last 365 days</option>
-            <option value="all">All time</option>
+          <select id="svt-alerts-period" class="svt-select svt-select--sm" aria-label="<?= sv_e('Period') ?>">
+            <option value="7d"><?= sv_e('Last 7 days') ?></option>
+            <option value="30d" selected><?= sv_e('Last 30 days') ?></option>
+            <option value="90d"><?= sv_e('Last 90 days') ?></option>
+            <option value="180d"><?= sv_e('Last 180 days') ?></option>
+            <option value="365d"><?= sv_e('Last 365 days') ?></option>
+            <option value="all"><?= sv_e('All time') ?></option>
           </select>
         </div>
       </div>
 
       <div class="svt-cards" id="svt-alerts-cards">
         <div class="svt-card">
-          <div class="svt-card__label">Active alerts</div>
+          <div class="svt-card__label"><?= sv_e('Active alerts') ?></div>
           <div class="svt-card__value" id="svt-al-total">-</div>
         </div>
         <div class="svt-card">
-          <div class="svt-card__label">Buffering warnings</div>
+          <div class="svt-card__label"><?= sv_e('Buffering warnings') ?></div>
           <div class="svt-card__value" id="svt-al-buffering">-</div>
         </div>
         <div class="svt-card">
-          <div class="svt-card__label">Inactive users</div>
+          <div class="svt-card__label"><?= sv_e('Inactive users') ?></div>
           <div class="svt-card__value" id="svt-al-inactive">-</div>
         </div>
         <div class="svt-card">
-          <div class="svt-card__label">Transcode ratio</div>
+          <div class="svt-card__label"><?= sv_e('Transcode ratio') ?></div>
           <div class="svt-card__value" id="svt-al-transcode">-</div>
         </div>
       </div>
 
       <div id="svt-alerts-content">
-        <div class="svt-table__empty">Loading...</div>
+        <div class="svt-table__empty"><?= sv_e('Loading...') ?></div>
       </div>
 
     </div>
