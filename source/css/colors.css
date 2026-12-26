@@ -1,0 +1,46 @@
+/* ============================================================================
+   STREAM VIEWER
+   Copyright (C) 2026-27 Lazaros Chalkidis
+   License: GPLv3
+   ========================================================================= */
+
+:root {
+  --sv-text-accent:   #f47d42;
+  --sv-text-orange:   #f79b6d;
+  --sv-text-amber:    #ffa726;
+  --sv-text-red:      #f58a8a;
+  --sv-text-green:    #74c678;
+  --sv-text-emerald:  #2ecc71;
+  --sv-text-blue:     #8ab8f0;
+  --sv-text-cyan:     #00c4dc;
+  --sv-text-teal:     #2dc3b5;
+  --sv-text-lime:     #c0ca33;
+  --sv-text-gold:     #fdd835;
+  --sv-text-pink:     #f382a8;
+  --sv-text-plex:     #f5bd46;
+  --sv-text-jellyfin: #3cc8f5;
+  --sv-text-emby:     #87cc82;
+  --sv-text-tofa:     #cbacf4;
+  --sv-text-silo:     #f5a19c;
+}
+
+.sv-light,
+.svt-light {
+  --sv-text-accent:   #a33e0c;
+  --sv-text-orange:   #903508;
+  --sv-text-amber:    #7b4900;
+  --sv-text-red:      #981b1b;
+  --sv-text-green:    #245a27;
+  --sv-text-emerald:  #17633a;
+  --sv-text-blue:     #0d47a1;
+  --sv-text-cyan:     #005e6a;
+  --sv-text-teal:     #145953;
+  --sv-text-lime:     #555917;
+  --sv-text-gold:     #6c5801;
+  --sv-text-pink:     #970f3d;
+  --sv-text-plex:     #6d4c06;
+  --sv-text-jellyfin: #005674;
+  --sv-text-emby:     #265a22;
+  --sv-text-tofa:     #6220bd;
+  --sv-text-silo:     #961f18;
+}

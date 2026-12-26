@@ -1,6 +1,75 @@
 
 # Stream Viewer
 
+## v2026.12.26
+
+### New
+- Languages. The interface follows the language of Unraid: French, German, Greek, Italian or Spanish. Other languages show English as before.
+
+### Improvements
+- Credits box: the contributors have their own section under the links, in alphabetical order.
+- The pale grey texts, such as the descriptions on the settings page, the time and the address on a stream and the figures along the charts, are easier to read in every theme.
+- The coloured texts, such as the badges on a stream, the buttons and links of the settings page, the figures on the statistics page and the number on the header icon, are easier to read too, most of all in the White and Azure themes.
+- Test Connection: a server that cannot be reached now gets a short message in your language instead of the raw text of the network library.
+
+### Bug Fixes
+- Statistics settings: "Wipe now" still ended in "Wipe failed" and deleted nothing, because Unraid refused the request. It now deletes the collected history and keeps your settings. The question names the database file, a changed path has to be applied first, and when there is no database or its disk is not mounted the message says so.
+- Statistics settings: "Erase data on uninstall" turned on without showing its warning. The warning now opens first, and the switch turns on only after you confirm. Removing the plugin then says whether a database was found and deleted.
+- Streams on an open page: the time left and the tooltip of the progress bar stayed at their first value while the stream went on, and so did the audio, subtitle and HW boxes when something changed. They now follow the stream.
+- Plex: a stream showed the first audio track and the first subtitle of the file. It now shows the ones in use, and of two versions of a title the one that plays.
+- A 1440p file converted to a lower resolution was shown as 1080p. It now says 1440p.
+- Anonymize IPs: a stream that was already playing when the switch was turned on kept its whole address, also in the history. With Viewer locations on as well, whole addresses from before the switch were still sent to ip-api.com. Both are now masked. Addresses already in the history stay as they are.
+- Watch history: one title on two devices of the same account at the same time counted as one play with twice the time. It is now two plays.
+- Watch history: when the recorder had not run for more than ten minutes and found the same stream again, the time in between counted as watched. It no longer does.
+- Watch history: a play that ended during a pause was saved with a bandwidth of 0, which lowered the average of the day. It now keeps the bandwidth it had before the pause.
+- Watch history: when the database refuses a write, the play now stays open and is saved on the next check.
+- Watch history: renaming a server cut a running play in two and left the older ones under the old name. Plays and downloads now follow their server to its new name.
+- Watch history: when another user went on with the same title in the same player, the whole time counted for the first one. Each now has a play of their own.
+- Busiest moment and concurrent streams: the time between the two halves of a merged play counted as a stream. It no longer does, for plays recorded from this version on.
+- Data retention: on a server where nothing was playing, old plays and downloads were not deleted. They now go once a day.
+- Periods: the numbers reached up to a day further back than the charts below them, so the two could disagree. Both now cover whole days, 7 days being today and the six before it.
+- Graphs tab: a stream that played past midnight was missing from the concurrent streams of the next day.
+- History tab: after a change of period the user filter still listed the users of the first one.
+- Stop on Jellyfin and Emby: when the player went on to the next title while the question was open, that title was stopped. Now nothing is stopped and a message says why.
+- After a Stop the tile could stop refreshing if an answer was still on its way.
+- When a Stop failed the browser opened its own box. The message now shows in the box of the plugin.
+- Numbers: a count of one was written as many, such as "1 plays" or "last 1 days ago". It now says 1 play and 1 day.
+- Jellyfin and Emby: an MP4 file with the ending .m4v was shown as MOV. It now says MP4.
+- Tile footer: the total bandwidth was missing when none of the media servers runs in a container on this Unraid. It is now shown there too.
+- A page that was put in the background before its first answer kept asking the servers. It now waits until you come back, and a late answer no longer replaces a newer one.
+- An answer from something else at the address of a Plex, Jellyfin or Emby server, such as an error from a proxy, closed the running plays. The server now counts as not answering, and its plays stay open for up to 10 minutes.
+- Downloads: when a server failed halfway through its log the older downloads were never read, and when it could not give the names a download stayed as Unknown. Both are now tried again.
+- Downloads: with two Jellyfin or two Emby servers, a download could be taken for one of the other server and left out.
+- Libraries tab: what was watched on a server was spread over its libraries of the same kind by size, so a film from Movies could count in Kids as well. Each play now counts in its own library. Plays from before this version do not name theirs. They are still shared out, and the number is marked as an estimate.
+- Libraries tab: the libraries of a Silo server always said 0 played. They now show how many of their titles were watched, as Silo counts them.
+- Libraries tab: Recently added called a film watched when only another film of that name was, or the copy in another library, and an episode or a season never got the mark.
+- Libraries tab: when a server answered only in part, or something else answered at its address, its numbers fell to 0 or its libraries and Recently added were emptied until the next sync. The last good ones now stay. After a change of the database path the libraries are read at once.
+- Libraries tab: on Jellyfin and Emby the number of shows included their seasons and episodes, and the number of albums the artists and tracks. On Plex the albums were counted by artist and the photos by album. Each number, and Total items, now counts what it says.
+- Libraries tab: on Jellyfin 12 a new film that belongs to a collection was missing from Recently added, and the collection could show up in its place. The film is now listed.
+- Viewer locations: addresses beyond the first hundred, and those of a failed lookup, waited for the next play to end. They are now looked up on their own. The place of an address is deleted with its last play.
+- An IPv6 viewer reported together with a port counted as local.
+- Jellyfin and Emby: when the server lists several versions of a title, the one that plays is shown instead of the first, and a converted stream shows the bandwidth of the conversion.
+- Export CSV: a play that ended during the export could put another one into the file twice.
+- White and Azure themes: the question and message boxes of the settings page were drawn dark. They now follow the theme.
+- White and Azure themes: the Mono badge colour could not be seen, on the settings page and on a stream. It now has the grey of the theme.
+- White and Azure themes: the letters of some buttons could not be read under the mouse, such as Connect with Plex, Stop, OK and the page numbers of History and Downloads. They now can.
+- Azure and Gray themes: the page numbers of History and Downloads did not show which page you are on. It is now marked, as in the other themes.
+- Azure and Gray themes: the number of streams on the header icon only showed while the mouse was on the icon. It now always shows, as in the other themes.
+- Azure and Gray themes: the outline of the header icon stayed grey while the mouse was on it. It now changes with the icon.
+- Settings page: a name, address, key or switch you had changed on a server went back to its old value when you added or removed another server before Apply. It now stays.
+- Settings page: after "Switch to local" the next Apply put the old address of the Plex server back. The local address now stays.
+- Plex: a server that got a new address was looked up at plex.tv by its name. One you had renamed was never found, and of two with the same name one could be given the address of the other. A server is now recognised by its own identity, and its name does not matter.
+- When a server was removed in the settings while a check was running, the address of the removed one could be saved on the server that took its place. It no longer is.
+- Plex sign-in: the list told servers apart by name. A second server with the name of one you already have was marked as added and could not be added, and one you had renamed looked new. The mark now follows the server itself, and a server you remove can be added again without another sign-in.
+- Plex sign-in: Clear Form while waiting for the sign-in left the button locked at Connecting until the time ran out. It now stops the sign-in, and also takes away the list of servers it found.
+- Plex sign-in: when the browser blocked the window the page only said that it was waiting. It now says what happened and has a link that opens the window. It also no longer calls that window a new tab.
+- Plex sign-in: the name of a server without connections ran into the message next to it. The two are now apart.
+- Plex sign-in: when plex.tv could not be reached the message was in English whatever your language. It is now in yours.
+- Azure and Gray themes: the address list in the Plex sign-in was too narrow and cut the end of the address. It now has the full width, as in the other themes.
+- Header popup: in a very low or narrow window, such as a phone held sideways, the popup ran out of the window and its buttons could not be reached. It now always ends inside it.
+- Header popup: with many streams, or in a short browser window, the bottom of the popup could slide behind the page footer and cut its two buttons. It now stops above the footer and the list of streams scrolls.
+- The language support, the Spanish translation and this fix were contributed by PoMpls. Thank you.
+
 ## v2026.12.19
 
 ### New

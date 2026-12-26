@@ -6,23 +6,23 @@ Tabs="false"
 Title="Stream Viewer"
 ---
 <?php
-require_once '/usr/local/emhttp/plugins/streamviewer/include/streamviewer_i18n.php';
-sv_i18n_init($locale ?? '');
-
 /* ============================================================================
    STREAM VIEWER
-   Copyright (C) 2026 Lazaros Chalkidis
+   Copyright (C) 2026-27 Lazaros Chalkidis
    License: GPLv3
    ========================================================================= */
 
 require_once '/usr/local/emhttp/plugins/dynamix/include/Helpers.php';
 require_once '/usr/local/emhttp/plugins/streamviewer/include/streamviewer_api.php';
+require_once '/usr/local/emhttp/plugins/streamviewer/include/streamviewer_i18n.php';
+
+sv_i18n_init($locale ?? '');
 
 $cfg = @parse_plugin_cfg('streamviewer', true) ?: [];
 $asset_ver = StreamViewerEndpoint::assetVer();
 
 $statsEnabled = (($cfg['STATS_ENABLED'] ?? '0') === '1');
-$svt_geo_off  = (($cfg['STATS_GEO_LOOKUP'] ?? '0') === '1') ? '' : sv_t('Lookup is off. Turn on Viewer locations in Settings.');
+$svt_geo_off  = (($cfg['STATS_GEO_LOOKUP'] ?? '0') === '1') ? '' : sv_e('Lookup is off. Turn on Viewer locations in Settings.');
 
 $svt_active_types = StreamViewerEndpoint::activeServerTypes();
 $svt_type_labels  = ['plex' => 'Plex', 'jellyfin' => 'Jellyfin', 'emby' => 'Emby', 'tofa' => 'Tofa', 'silo' => 'Silo'];
@@ -61,9 +61,10 @@ $live_config = [
 $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG);
 ?>
 
+<link rel="stylesheet" type="text/css" href="/plugins/streamviewer/css/colors.css<?= $asset_ver ?>">
 <link rel="stylesheet" type="text/css" href="/plugins/streamviewer/css/widget.css<?= $asset_ver ?>">
 <link rel="stylesheet" type="text/css" href="/plugins/streamviewer/css/tool.css<?= $asset_ver ?>">
-<?= sv_i18n_script() ?>
+<?= sv_i18n_script($asset_ver) ?>
 <script>window.svToolConfig = <?= $tile_config_json ?>;</script>
 
 <div class="svt-wrapper<?= $lightClass ?>">
@@ -212,9 +213,7 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
     <div class="svt-disabled" id="svtDisabledMsg">
       <div class="svt-disabled-icon"><i class="fa fa-bar-chart" aria-hidden="true"></i></div>
       <h2><?= sv_e('Statistics are not enabled') ?></h2>
-      <p><?= sv_e('To use this page, enable watch history in') ?>
-         <a href="/Settings/StreamViewerSettings"><?= sv_e('Stream Viewer Settings') ?></a>
-         <?= sv_e('under the Statistics section.') ?></p>
+      <p><?= sv_h('To use this page, enable watch history in {link} under the Statistics section.', ['link' => '<a href="/Settings/StreamViewerSettings">' . sv_e('Stream Viewer Settings') . '</a>']) ?></p>
     </div>
 <?php else: ?>
 

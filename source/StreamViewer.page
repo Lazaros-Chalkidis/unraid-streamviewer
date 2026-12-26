@@ -2,17 +2,17 @@ Menu="Dashboard:0"
 Icon="img/streamviewer.png"
 ---
 <?php
-require_once '/usr/local/emhttp/plugins/streamviewer/include/streamviewer_i18n.php';
-sv_i18n_init($locale ?? '');
-
 /* ============================================================================
    STREAM VIEWER
-   Copyright (C) 2026 Lazaros Chalkidis
+   Copyright (C) 2026-27 Lazaros Chalkidis
    License: GPLv3
    ========================================================================= */
 
 require_once '/usr/local/emhttp/plugins/streamviewer/include/streamviewer_api.php';
+require_once '/usr/local/emhttp/plugins/streamviewer/include/streamviewer_i18n.php';
 require_once '/usr/local/emhttp/plugins/dynamix/include/Helpers.php';
+
+sv_i18n_init($locale ?? '');
 
 $cfg = @parse_plugin_cfg('streamviewer', true) ?: [];
 $asset_ver = StreamViewerEndpoint::assetVer();
@@ -121,6 +121,7 @@ $render_tile = static function(
     string $confirm_modal_html
 ) use ($asset_ver): string {
     return <<<HTML
+<link rel="stylesheet" type="text/css" href="/plugins/streamviewer/css/colors.css{$asset_ver}">
 <link rel="stylesheet" type="text/css" href="/plugins/streamviewer/css/widget.css{$asset_ver}">
 <tbody id="db-streamviewer" title="{$tile_title}" class="{$lightClass}">
     <tr>
@@ -147,7 +148,7 @@ HTML;
 
 $badge_html    = $render_badge_row();
 $panel_html    = $render_streams_panel();
-$config_html   = sv_i18n_script() . $render_config($tile_config_json);
+$config_html   = sv_i18n_script($asset_ver) . $render_config($tile_config_json);
 
 $header_html   = $render_header($tile_title, $badge_html, $render_controls());
 

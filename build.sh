@@ -1,6 +1,6 @@
 #!/bin/bash
 # StreamViewer - build.sh
-# Copyright (C) 2026 Lazaros Chalkidis - License: GPLv3
+# Copyright (C) 2026-27 Lazaros Chalkidis - License: GPLv3
 
 PLUGIN_NAME="streamviewer"
 AUTHOR="Lazaros Chalkidis"
@@ -66,12 +66,14 @@ echo " Version : ${VERSION}"
 echo " Branch  : ${BRANCH}"
 echo "=============================================="
 
-rm -rf "${PACKAGE_DIR_TEMP}" "${PACKAGE_DIR_FINAL}"
-mkdir -p "${PACKAGE_DIR_TEMP}" "${PACKAGE_DIR_FINAL}"
+rm -rf "${PACKAGE_DIR_TEMP}"
 
 PLUGIN_DEST="${PACKAGE_DIR_TEMP}/usr/local/emhttp/plugins/${PLUGIN_NAME}"
 mkdir -p "${PLUGIN_DEST}"
-cp -R source/* "${PLUGIN_DEST}/"
+if ! cp -R source/* "${PLUGIN_DEST}/"; then
+    echo "Build stopped: source/ could not be copied."
+    exit 1
+fi
 
 echo "${VERSION}" > "${PLUGIN_DEST}/VERSION"
 
@@ -94,10 +96,14 @@ if tar --version 2>/dev/null | grep -q GNU; then
 else
     TAR_OWNER=(--uid 0 --gid 0 --numeric-owner)
 fi
-tar "${TAR_OWNER[@]}" -C "${PACKAGE_DIR_TEMP}" -cJf "${PACKAGE_PATH}" usr
-
-if [[ ! -f "${PACKAGE_PATH}" ]]; then
-    echo "Package creation failed."
+if ! tar "${TAR_OWNER[@]}" -C "${PACKAGE_DIR_TEMP}" -cJf "${PACKAGE_DIR_TEMP}/${FILENAME}.txz" usr; then
+    echo "Build stopped: tar could not write the package."
+    exit 1
+fi
+rm -rf "${PACKAGE_DIR_FINAL}"
+mkdir -p "${PACKAGE_DIR_FINAL}"
+if ! mv "${PACKAGE_DIR_TEMP}/${FILENAME}.txz" "${PACKAGE_PATH}"; then
+    echo "Build stopped: the package could not be moved to ${PACKAGE_DIR_FINAL}/."
     exit 1
 fi
 echo "Package: $(du -h "${PACKAGE_PATH}" | cut -f1)  ->  ${PACKAGE_PATH}"
@@ -222,6 +228,7 @@ PLG_REMOVE_SCRIPT="${PLG_STOP_POLL}"'
 CFG=/boot/config/plugins/&name;/&name;.cfg
 ERASE="0"
 DBDIR=""
+DBSTATE="not found"
 if [[ -f "$CFG" ]]; then
     ERASE=$(grep -m1 "^ERASE_ON_UNINSTALL=" "$CFG" | cut -d\" -f2)
     DBDIR=$(grep -m1 "^STATS_DB_PATH=" "$CFG" | cut -d\" -f2)
@@ -240,10 +247,12 @@ if [[ "$ERASE" == "1" ]]; then
     case "$DBDIR" in
         *..*) ;;
         /mnt/*)
+            if [[ -f "$DBDIR/streamviewer.db" ]]; then DBSTATE="erased"; fi
             if [[ -d "$DBDIR" ]]; then
                 rm -f "$DBDIR/streamviewer.db" "$DBDIR/streamviewer.db-wal" "$DBDIR/streamviewer.db-shm"
                 rmdir "$DBDIR" 2>/dev/null
             fi
+            if [[ -f "$DBDIR/streamviewer.db" ]]; then DBSTATE="could not be erased"; fi
             ;;
     esac
     rm -rf /boot/config/plugins/&name;
@@ -253,7 +262,8 @@ echo ""
 echo "----------------------------------------------------"
 echo " &name; has been removed."
 if [[ "$ERASE" == "1" ]]; then
-echo " Settings and statistics database erased."
+echo " Settings erased."
+echo " Statistics database $DBSTATE: $DBDIR/streamviewer.db"
 else
 echo " Settings kept : /boot/config/plugins/&name;"
 if [[ -n "$DBDIR" ]]; then

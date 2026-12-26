@@ -1,7 +1,7 @@
 <?php
 /* ============================================================================
    STREAM VIEWER
-   Copyright (C) 2026 Lazaros Chalkidis
+   Copyright (C) 2026-27 Lazaros Chalkidis
    License: GPLv3
    ========================================================================= */
 
@@ -45,24 +45,30 @@ final class StreamViewerEndpoint
     private const REDISCOVER_AFTER     = 3;
     private const SLOW_AFTER_SEC       = 2;
     private const SLOW_SKIP_SEC        = 30;
+    private const IDENTITY_RETRY       = 3600;
     private const DOCKER_SOCKET        = '/var/run/docker.sock';
 
     private const STATS_DB_NAME        = 'streamviewer.db';
     private const STATS_STATE          = '/tmp/streamviewer_cache/stats_state.json';
     private const STATS_DEFAULT_PATH   = '/mnt/user/appdata/Stream-Viewer';
     private const STATS_RETENTION_DAYS = 90;
-    private const STATS_PRUNE_CHANCE   = 50;
-    private const STATS_SCHEMA_VER     = 9;
+    private const STATS_PRUNE_RETRY    = 3600;
+    private const STATS_SCHEMA_VER     = 11;
     private const STATS_SHORT_PLAY     = 120;
     private const STATS_DOWN_GRACE     = 600;
+    private const STATS_HANDOVER       = 60;
+    private const GEO_RETRY            = 3600;
     private const STATS_BUSY_TIMEOUT   = 3000;
     private const STATS_MERGE_WINDOW_DEFAULT_MIN = 60;
     private const STATS_MERGE_WINDOW_MAX_MIN     = 1440;
+    private const HISTORY_EXPORT_MAX   = 1000;
     private const LIBRARY_CACHE_TTL    = 300;
+    private const JF_FOLDERS_TTL       = 3600;
     private const JF_DEVICE_ID         = 'unraid-streamviewer';
     private const JF_CLIENT_VERSION    = '1.0';
     private const DL_DEDUP_SEC         = 600;
     private const DL_ACTIVITY_LIMIT    = 200;
+    private const DL_NAME_TRIES        = 5;
     private const LANG_NAMES           = [
         'afr' => 'Afrikaans',   'alb' => 'Albanian',    'sqi' => 'Albanian',    'amh' => 'Amharic',     'ara' => 'Arabic',
         'arm' => 'Armenian',    'hye' => 'Armenian',    'aze' => 'Azerbaijani', 'baq' => 'Basque',      'eus' => 'Basque',
@@ -103,6 +109,7 @@ final class StreamViewerEndpoint
         $cfg = $this->loadCfg();
 
         if (($cfg['STATS_ENABLED'] ?? '0') !== '1') return 0;
+        try { $this->pruneOldStats(); } catch (\Throwable $e) {  }
 
         $servers = $this->getEnabledServers($cfg);
         if (empty($servers)) return 0;
@@ -111,9 +118,17 @@ final class StreamViewerEndpoint
 
         try { $this->recordSessions($sessions, $down); } catch (\Throwable $e) {  }
 
-        if (($cfg['STATS_GEO_LOOKUP'] ?? '0') === '1' && !empty($this->statsState()['geo']) && ($db = $this->openDb()) !== null) {
-            try { $this->resolveGeoIps($db); } catch (\Throwable $e) {  }
-            $this->saveStatsState($db, false);
+        $state = $this->statsState();
+        $geoAt = (int)($state['geo'] ?? 0);
+        if (($cfg['STATS_GEO_LOOKUP'] ?? '0') === '1' && $geoAt > 0 && $geoAt <= time() && ($db = $this->openDb()) !== null) {
+            $more = null;
+            try { $more = $this->resolveGeoIps($db); } catch (\Throwable $e) {  }
+            if ($more === null) {
+                $wait = min(86400, max(self::GEO_RETRY, 2 * (int)($state['geo_wait'] ?? 0)));
+                $this->saveStatsState($db, time() + $wait, $wait);
+            } else {
+                $this->saveStatsState($db, $more ? 1 : 0);
+            }
         }
         try { $this->recordDownloads($servers); } catch (\Throwable $e) {  }
 
@@ -135,7 +150,7 @@ final class StreamViewerEndpoint
         $seen     = [];
         foreach ($results as $i => $result) {
             $srv = $servers[$i] ?? [];
-            if (!($result['ok'] ?? false)) $down[($srv['name'] ?? '') . "\0" . ($srv['type'] ?? '')] = true;
+            if (!($result['ok'] ?? false)) $down[(int)($srv['id'] ?? 0)] = true;
 
             $srvUrl = rtrim((string)($srv['url'] ?? ''), '/');
             foreach ($result['sessions'] ?? [] as $s) {
@@ -362,10 +377,10 @@ final class StreamViewerEndpoint
         $file = $this->statsDbFile();
         if ($file === null) return null;
         $st = @json_decode((string)@file_get_contents(self::STATS_STATE), true);
-        return (is_array($st) && ($st['db'] ?? '') === $file) ? $st : null;
+        return (is_array($st) && ($st['db'] ?? '') === $file && isset($st['oldest'])) ? $st : null;
     }
 
-    private function saveStatsState(\SQLite3 $db, ?bool $geo = null): void
+    private function saveStatsState(\SQLite3 $db, ?int $geo = null, int $wait = 0, array $set = []): void
     {
         $prev = $this->statsState();
         $last = @$db->querySingle("SELECT user, title, ended_at FROM watch_history ORDER BY ended_at DESC LIMIT 1", true);
@@ -373,10 +388,17 @@ final class StreamViewerEndpoint
             $last = @$db->querySingle("SELECT user, title, last_seen AS ended_at FROM active_sessions ORDER BY last_seen DESC LIMIT 1", true);
         }
         $json = (string)json_encode([
-            'db'     => (string)$this->statsDbFile(),
-            'active' => (int)@$db->querySingle("SELECT COUNT(*) FROM active_sessions"),
-            'last'   => $last ?: null,
-            'geo'    => $geo ?? (bool)($prev['geo'] ?? true),
+            'db'       => (string)$this->statsDbFile(),
+            'active'   => (int)@$db->querySingle("SELECT COUNT(*) FROM active_sessions"),
+            'last'     => $last ?: null,
+            'geo'      => $geo ?? (int)($prev['geo'] ?? 1),
+            'geo_wait' => $geo !== null ? $wait : (int)($prev['geo_wait'] ?? 0),
+            'oldest'   => (int)@$db->querySingle("
+                SELECT MIN(at) FROM (SELECT MIN(ended_at) AS at FROM watch_history WHERE ended_at > 0
+                                     UNION ALL SELECT MIN(downloaded_at) FROM download_history)
+            "),
+            'pruned'   => (int)($set['pruned'] ?? $prev['pruned'] ?? 0),
+            'servers'  => (string)($set['servers'] ?? $prev['servers'] ?? ''),
         ]);
         if ($json !== (string)@file_get_contents(self::STATS_STATE)) $this->cachePut(self::STATS_STATE, $json);
     }
@@ -431,10 +453,100 @@ final class StreamViewerEndpoint
             $this->statsCreateBaseTables($db);
         }
 
-        $this->runMigrations($db);
+        $migrated = $this->runMigrations($db);
 
         $this->db = $db;
+        $this->syncServerNames($db, $migrated);
         return $db;
+    }
+
+    private function syncServerNames(\SQLite3 $db, bool $migrated): void
+    {
+        $cfg     = $this->loadCfg();
+        $servers = [];
+        for ($i = 1; $i <= self::MAX_SERVERS; $i++) {
+            $type = (string)($cfg["SERVER{$i}_TYPE"] ?? '');
+            if (!in_array($type, self::VALID_TYPES, true)) continue;
+            $id = (int)($cfg["SERVER{$i}_ID"] ?? 0);
+            $servers[] = [
+                'id'    => $id ?: $i,
+                'saved' => $id > 0,
+                'type'  => $type,
+                'name'  => $this->sanitizeStr(self::serverName($cfg["SERVER{$i}_NAME"] ?? '', "Server {$i}")),
+            ];
+        }
+
+        $mark = hash('sha256', serialize($servers));
+        if (!$migrated && ($this->statsState()['servers'] ?? '') === $mark) return;
+
+        $done = $this->inTransaction($db, function() use ($db, $servers) {
+            foreach ($servers as $srv) {
+                if (!$srv['saved']) continue;
+                foreach (['watch_history' => 'server_id', 'active_sessions' => 'server_id', 'download_history' => 'server_index'] as $table => $column) {
+                    $this->runSql($db, "UPDATE {$table} SET server_name = :name
+                                        WHERE {$column} = :id AND server_type = :type AND server_name != :name",
+                        [':name' => $srv['name'], ':id' => $srv['id'], ':type' => $srv['type']]);
+                }
+            }
+            foreach ($servers as $srv) {
+                $this->adoptHistory($db, $srv, array_filter($servers, fn($s) => $s['type'] === $srv['type']));
+            }
+        });
+        if ($done) $this->saveStatsState($db, set: ['servers' => $mark]);
+    }
+
+    private function adoptHistory(\SQLite3 $db, array $srv, array $sameType): void
+    {
+        ['id' => $id, 'type' => $type] = $srv;
+        $known = $db->querySingle("
+            SELECT 1 FROM watch_history WHERE server_id = {$id} AND server_type = '{$type}'
+            UNION ALL SELECT 1 FROM download_history WHERE server_index = {$id} AND server_type = '{$type}' LIMIT 1
+        ");
+        $from  = $known ? '= 0' : 'NOT IN (' . $this->serverIdList($sameType) . ')';
+        $named = 'server_type = :type AND server_name = :name';
+        $bind  = [':type' => $type, ':name' => $srv['name']];
+
+        $stmt = $db->prepare("SELECT session_key, session_id, title FROM active_sessions WHERE {$named} AND server_id {$from}");
+        foreach ($bind as $name => $value) $stmt->bindValue($name, $value);
+        $res  = $stmt->execute();
+        $open = [];
+        while ($row = $res->fetchArray(SQLITE3_ASSOC)) $open[] = $row;
+        $stmt->close();
+        foreach ($open as $row) {
+            $key = $this->statsSessionKey(['server_type' => $type, 'server_id' => $id] + $row);
+            $this->runSql($db, 'UPDATE active_sessions SET server_id = :id, session_key = :new WHERE session_key = :old',
+                [':id' => $id, ':new' => $key, ':old' => $row['session_key']]);
+        }
+
+        $this->runSql($db, "UPDATE watch_history SET server_id = :id WHERE {$named} AND server_id {$from}", $bind + [':id' => $id]);
+        if (!$known) {
+            $this->runSql($db, "UPDATE OR IGNORE download_history SET server_index = :id WHERE {$named} AND server_index {$from}", $bind + [':id' => $id]);
+        }
+    }
+
+    private function runStmt(\SQLite3Stmt $stmt): void
+    {
+        if ($stmt->execute() === false) throw new \RuntimeException('SQLite');
+    }
+
+    private function runSql(\SQLite3 $db, string $sql, array $values = []): void
+    {
+        $stmt = $db->prepare($sql);
+        foreach ($values as $name => $value) $stmt->bindValue($name, $value);
+        $this->runStmt($stmt);
+        $stmt->close();
+    }
+
+    private function inTransaction(\SQLite3 $db, callable $work): bool
+    {
+        if (!$db->exec('BEGIN IMMEDIATE')) return false;
+        try {
+            $work();
+            if ($db->exec('COMMIT')) return true;
+        } catch (\Throwable $e) {
+        }
+        @$db->exec('ROLLBACK');
+        return false;
     }
 
     private function statsDb(): \SQLite3
@@ -572,13 +684,13 @@ final class StreamViewerEndpoint
         $db->exec("CREATE INDEX IF NOT EXISTS idx_dl_user ON download_history(user, downloaded_at)");
     }
 
-    private function runMigrations(\SQLite3 $db): void
+    private function runMigrations(\SQLite3 $db): bool
     {
 
         @$db->exec("CREATE TABLE IF NOT EXISTS sv_meta (key TEXT PRIMARY KEY, val TEXT NOT NULL DEFAULT '')");
 
         $currentVer = $this->getSchemaVersion($db);
-        if ($currentVer >= self::STATS_SCHEMA_VER) return;
+        if ($currentVer >= self::STATS_SCHEMA_VER) return false;
 
         $migrations = [
 
@@ -631,68 +743,7 @@ final class StreamViewerEndpoint
             },
 
             6 => function(\SQLite3 $db) {
-                $windowSec = self::STATS_MERGE_WINDOW_DEFAULT_MIN * 60;
-
-                $res = @$db->query("
-                    SELECT id, user, title, server_name, server_type,
-                           started_at, ended_at, duration_sec
-                    FROM watch_history
-                    ORDER BY user, title, server_name, server_type, started_at ASC
-                ");
-                if ($res === false) return;
-
-                $rows = [];
-                while ($r = $res->fetchArray(SQLITE3_ASSOC)) $rows[] = $r;
-                if (count($rows) < 2) return;
-
-                $updates  = [];
-                $toDelete = [];
-                $prev = null;
-                foreach ($rows as $r) {
-                    $sameIdentity = $prev !== null
-                        && $r['user']        === $prev['user']
-                        && $r['title']       === $prev['title']
-                        && $r['server_name'] === $prev['server_name']
-                        && $r['server_type'] === $prev['server_type'];
-                    $gap = $prev !== null ? ((int)$r['started_at'] - (int)$prev['ended_at']) : PHP_INT_MAX;
-                    if ($sameIdentity && $gap <= $windowSec) {
-
-                        $prev['ended_at']     = max((int)$prev['ended_at'], (int)$r['ended_at']);
-                        $prev['duration_sec'] = (int)$prev['duration_sec'] + (int)$r['duration_sec'];
-                        $updates[(int)$prev['id']] = [
-                            'ended_at'     => $prev['ended_at'],
-                            'duration_sec' => $prev['duration_sec'],
-                        ];
-                        $toDelete[] = (int)$r['id'];
-                    } else {
-                        $prev = $r;
-                    }
-                }
-
-                if (!empty($updates)) {
-                    $upd = $db->prepare("UPDATE watch_history SET ended_at = :e, duration_sec = :d WHERE id = :id");
-                    foreach ($updates as $id => $u) {
-                        $upd->bindValue(':e',  $u['ended_at'],     SQLITE3_INTEGER);
-                        $upd->bindValue(':d',  $u['duration_sec'], SQLITE3_INTEGER);
-                        $upd->bindValue(':id', $id,                SQLITE3_INTEGER);
-                        $upd->execute();
-                        $upd->reset();
-                    }
-                    $upd->close();
-                }
-
-                if (!empty($toDelete)) {
-
-                    foreach (array_chunk($toDelete, 500) as $chunk) {
-                        $placeholders = implode(',', array_fill(0, count($chunk), '?'));
-                        $del = $db->prepare("DELETE FROM watch_history WHERE id IN ($placeholders)");
-                        foreach ($chunk as $i => $id) {
-                            $del->bindValue($i + 1, $id, SQLITE3_INTEGER);
-                        }
-                        $del->execute();
-                        $del->close();
-                    }
-                }
+                if (!$this->inTransaction($db, fn() => $this->mergeOldPlays($db))) throw new \RuntimeException('schema 6');
             },
 
             7 => function(\SQLite3 $db) {
@@ -705,17 +756,25 @@ final class StreamViewerEndpoint
             },
 
             9 => function(\SQLite3 $db) {
-                foreach ([
-                    "ALTER TABLE active_sessions ADD COLUMN paused_sec INTEGER NOT NULL DEFAULT 0",
-                    "ALTER TABLE watch_history ADD COLUMN short_plays INTEGER NOT NULL DEFAULT 0",
-                    "ALTER TABLE watch_history ADD COLUMN short_sec INTEGER NOT NULL DEFAULT 0",
-                ] as $sql) {
-                    if (!@$db->exec($sql) && stripos($db->lastErrorMsg(), 'duplicate column') === false) {
-                        throw new \RuntimeException('schema 9');
-                    }
-                }
+                $this->addColumns($db, [
+                    'active_sessions' => ['paused_sec INTEGER NOT NULL DEFAULT 0'],
+                    'watch_history'   => ['short_plays INTEGER NOT NULL DEFAULT 0', 'short_sec INTEGER NOT NULL DEFAULT 0'],
+                ]);
                 @$db->exec("UPDATE watch_history SET short_plays = 1, short_sec = duration_sec
                             WHERE short_plays = 0 AND duration_sec > 0 AND duration_sec < " . self::STATS_SHORT_PLAY);
+            },
+
+            10 => function(\SQLite3 $db) {
+                $play = ['server_id INTEGER NOT NULL DEFAULT 0', "library_id TEXT NOT NULL DEFAULT ''", 'year INTEGER NOT NULL DEFAULT 0'];
+                $this->addColumns($db, [
+                    'active_sessions' => $play,
+                    'watch_history'   => array_merge($play, ["spans TEXT NOT NULL DEFAULT ''"]),
+                    'recently_added'  => ["library_id TEXT NOT NULL DEFAULT ''", 'year INTEGER NOT NULL DEFAULT 0', "play_title TEXT NOT NULL DEFAULT ''"],
+                ]);
+            },
+
+            11 => function(\SQLite3 $db) {
+                $this->addColumns($db, ['library_cache' => ['played INTEGER']]);
             },
         ];
 
@@ -724,13 +783,83 @@ final class StreamViewerEndpoint
                 try {
                     $fn($db);
                 } catch (\RuntimeException $e) {
-                    return;
+                    return false;
                 } catch (\Throwable $e) {
 
                 }
                 $this->setSchemaVersion($db, $ver);
             }
         }
+        return true;
+    }
+
+    private function addColumns(\SQLite3 $db, array $tables): void
+    {
+        foreach ($tables as $table => $columns) {
+            foreach ($columns as $column) {
+                if (!@$db->exec("ALTER TABLE {$table} ADD COLUMN {$column}") && stripos($db->lastErrorMsg(), 'duplicate column') === false) {
+                    throw new \RuntimeException('schema');
+                }
+            }
+        }
+    }
+
+    private function mergeOldPlays(\SQLite3 $db): void
+    {
+        $windowSec = self::STATS_MERGE_WINDOW_DEFAULT_MIN * 60;
+
+        $res = $db->query("
+            SELECT id, user, title, server_name, server_type,
+                   started_at, ended_at, duration_sec
+            FROM watch_history
+            ORDER BY user, title, server_name, server_type, started_at ASC
+        ");
+
+        $rows = [];
+        while ($r = $res->fetchArray(SQLITE3_ASSOC)) $rows[] = $r;
+
+        $updates  = [];
+        $toDelete = [];
+        $prev = null;
+        foreach ($rows as $r) {
+            $sameIdentity = $prev !== null
+                && $r['user']        === $prev['user']
+                && $r['title']       === $prev['title']
+                && $r['server_name'] === $prev['server_name']
+                && $r['server_type'] === $prev['server_type'];
+            $gap = $prev !== null ? ((int)$r['started_at'] - (int)$prev['ended_at']) : PHP_INT_MAX;
+            if ($sameIdentity && $gap <= $windowSec) {
+
+                $prev['ended_at']     = max((int)$prev['ended_at'], (int)$r['ended_at']);
+                $prev['duration_sec'] = (int)$prev['duration_sec'] + (int)$r['duration_sec'];
+                $updates[(int)$prev['id']] = [
+                    'ended_at'     => $prev['ended_at'],
+                    'duration_sec' => $prev['duration_sec'],
+                ];
+                $toDelete[] = (int)$r['id'];
+            } else {
+                $prev = $r;
+            }
+        }
+        if (empty($updates)) return;
+
+        $upd = $db->prepare("UPDATE watch_history SET ended_at = :e, duration_sec = :d WHERE id = :id");
+        foreach ($updates as $id => $u) {
+            $upd->bindValue(':e',  $u['ended_at'],     SQLITE3_INTEGER);
+            $upd->bindValue(':d',  $u['duration_sec'], SQLITE3_INTEGER);
+            $upd->bindValue(':id', $id,                SQLITE3_INTEGER);
+            $this->runStmt($upd);
+            $upd->reset();
+        }
+        $upd->close();
+
+        $del = $db->prepare("DELETE FROM watch_history WHERE id = :id");
+        foreach ($toDelete as $id) {
+            $del->bindValue(':id', $id, SQLITE3_INTEGER);
+            $this->runStmt($del);
+            $del->reset();
+        }
+        $del->close();
     }
 
     private function recordSessions(array $sessions, array $down = []): void
@@ -741,6 +870,15 @@ final class StreamViewerEndpoint
         $db = $this->openDb();
         if ($db === null) return;
 
+        $closed = 0;
+        $saved  = $this->inTransaction($db, function() use ($db, $sessions, $down, &$closed) {
+            $closed = $this->storeSessions($db, $sessions, $down);
+        });
+        if ($saved) $this->saveStatsState($db, $closed > 0 ? 1 : null);
+    }
+
+    private function storeSessions(\SQLite3 $db, array $sessions, array $down): int
+    {
         $now = time();
         $cfg = $this->loadCfg();
         $anonymize = (($cfg['STATS_ANONYMIZE_IP'] ?? '0') === '1');
@@ -752,12 +890,28 @@ final class StreamViewerEndpoint
         if ($mergeWindowMin > self::STATS_MERGE_WINDOW_MAX_MIN) $mergeWindowMin = self::STATS_MERGE_WINDOW_MAX_MIN;
         $mergeWindowSec = $mergeWindowMin * 60;
 
-        $db->exec('BEGIN');
+        $stale = $db->prepare("UPDATE active_sessions SET session_key = session_key || '|' || last_seen WHERE last_seen < :t");
+        $stale->bindValue(':t', $now - self::STATS_DOWN_GRACE, SQLITE3_INTEGER);
+        $this->runStmt($stale);
+        $stale->close();
+
+        $other = $db->prepare("
+            UPDATE active_sessions SET session_key = session_key || '|' || last_seen
+            WHERE session_key = :sk AND last_seen < :now
+              AND ((user != :user AND 'Unknown' NOT IN (user, :user)) OR (year != :year AND 0 NOT IN (year, :year)))
+        ");
+        $other->bindValue(':now', $now, SQLITE3_INTEGER);
 
         $currentKeys = [];
         foreach ($sessions as $s) {
             $key = $this->statsSessionKey($s);
             $currentKeys[$key] = true;
+
+            $other->bindValue(':sk',   $key,                              SQLITE3_TEXT);
+            $other->bindValue(':user', (string)($s['user'] ?? 'Unknown'), SQLITE3_TEXT);
+            $other->bindValue(':year', (int)($s['year'] ?? 0),            SQLITE3_INTEGER);
+            $this->runStmt($other);
+            $other->reset();
 
             $ip = $anonymize ? $this->anonymizeIp((string)($s['ip_address'] ?? ''))
                              : (string)($s['ip_address'] ?? '');
@@ -766,17 +920,22 @@ final class StreamViewerEndpoint
                 INSERT INTO active_sessions
                     (session_key, session_id, user, title, media_type, server_name, server_type,
                      play_type, ip_address, device, quality, bandwidth_kbps, duration_ms,
-                     progress_ms, first_seen, last_seen, stream_resolution, media_duration_ms)
+                     progress_ms, first_seen, last_seen, stream_resolution, media_duration_ms,
+                     server_id, library_id, year)
                 VALUES (:sk, :sid, :user, :title, :mt, :sn, :st, :pt, :ip, :dev,
-                        :qual, :bw, :dur, :prog, :now, :now, :sres, :mdur)
+                        :qual, :bw, :dur, :prog, :now, :now, :sres, :mdur, :srv, :lib, :year)
                 ON CONFLICT(session_key) DO UPDATE SET
+                    user        = CASE WHEN user = 'Unknown' THEN :user ELSE user END,
+                    library_id  = CASE WHEN :lib = '' THEN library_id ELSE :lib END,
+                    year        = CASE WHEN :year = 0 THEN year ELSE :year END,
                     paused_sec  = paused_sec + CASE WHEN :paused = 1 THEN MAX(0, :now - last_seen) ELSE 0 END,
                     progress_ms = :prog,
                     duration_ms = :dur,
                     last_seen   = :now,
                     play_type   = :pt,
+                    ip_address  = CASE WHEN :anon = 1 THEN :ip ELSE ip_address END,
                     quality     = :qual,
-                    bandwidth_kbps = :bw,
+                    bandwidth_kbps = CASE WHEN :paused = 1 THEN bandwidth_kbps ELSE :bw END,
                     stream_resolution = :sres,
                     media_duration_ms = :mdur
             ");
@@ -798,9 +957,14 @@ final class StreamViewerEndpoint
             $stmt->bindValue(':sres',  (string)($s['stream_resolution'] ?? ''), SQLITE3_TEXT);
             $stmt->bindValue(':mdur',  (int)($s['duration_ms'] ?? 0),           SQLITE3_INTEGER);
             $stmt->bindValue(':paused', ($s['state'] ?? '') === 'paused' ? 1 : 0, SQLITE3_INTEGER);
-            $stmt->execute();
+            $stmt->bindValue(':anon',  $anonymize ? 1 : 0,                      SQLITE3_INTEGER);
+            $stmt->bindValue(':srv',   (int)($s['server_id'] ?? 0),             SQLITE3_INTEGER);
+            $stmt->bindValue(':lib',   (string)($s['library_id'] ?? ''),        SQLITE3_TEXT);
+            $stmt->bindValue(':year',  (int)($s['year'] ?? 0),                  SQLITE3_INTEGER);
+            $this->runStmt($stmt);
             $stmt->close();
         }
+        $other->close();
 
         $ended = $db->query("SELECT * FROM active_sessions");
         $moveStmt = $db->prepare("
@@ -808,23 +972,26 @@ final class StreamViewerEndpoint
                 (session_key, user, title, media_type, server_name, server_type,
                  play_type, ip_address, device, quality, bandwidth_kbps,
                  duration_sec, started_at, ended_at, stream_resolution, media_duration_ms,
-                 short_plays, short_sec)
+                 short_plays, short_sec, server_id, library_id, year)
             VALUES (:sk, :user, :title, :mt, :sn, :st, :pt, :ip, :dev,
-                    :qual, :bw, :dur, :start, :end, :sres, :mdur, :sp, :ss)
+                    :qual, :bw, :dur, :start, :end, :sres, :mdur, :sp, :ss, :srv, :lib, :year)
         ");
         $mergeFindStmt = ($mergeWindowSec > 0) ? $db->prepare("
-            SELECT id, ended_at, duration_sec
+            SELECT id, started_at, ended_at, spans
             FROM watch_history
             WHERE user = :user AND title = :title
-              AND server_name = :sn AND server_type = :st
+              AND server_id = :srv AND server_type = :st
+              AND (year = :year OR 0 IN (year, :year))
               AND ended_at >= :minEnded
               AND ended_at <= :maxEnded
-            ORDER BY ended_at DESC
+              AND (device = :dev OR ended_at < :handover)
+            ORDER BY device = :dev DESC, ended_at DESC
             LIMIT 1
         ") : null;
         $mergeUpdStmt = ($mergeWindowSec > 0) ? $db->prepare("
             UPDATE watch_history
-            SET duration_sec      = duration_sec + :extra,
+            SET duration_sec      = MIN(duration_sec + :extra, :end - MIN(started_at, :start)),
+                started_at        = MIN(started_at, :start),
                 short_plays       = short_plays + :sp,
                 short_sec         = short_sec + :ss,
                 ended_at          = :end,
@@ -832,7 +999,10 @@ final class StreamViewerEndpoint
                 quality           = :qual,
                 bandwidth_kbps    = :bw,
                 stream_resolution = :sres,
-                media_duration_ms = :mdur
+                media_duration_ms = :mdur,
+                library_id        = CASE WHEN :lib = '' THEN library_id ELSE :lib END,
+                year              = CASE WHEN :year = 0 THEN year ELSE :year END,
+                spans             = :spans
             WHERE id = :id
         ") : null;
         $delStmt = $db->prepare("DELETE FROM active_sessions WHERE session_key = :sk");
@@ -840,14 +1010,14 @@ final class StreamViewerEndpoint
         $closed = 0;
         while ($row = $ended->fetchArray(SQLITE3_ASSOC)) {
             if (isset($currentKeys[$row['session_key']])) continue;
-            if (isset($down[$row['server_name'] . "\0" . $row['server_type']])
+            if (isset($down[(int)$row['server_id']])
                 && $now - (int)$row['last_seen'] < self::STATS_DOWN_GRACE) continue;
 
             $durationSec = max(0, (int)$row['last_seen'] - (int)$row['first_seen'] - (int)($row['paused_sec'] ?? 0));
             if ($durationSec < $minDurationSec) {
 
                 $delStmt->bindValue(':sk', $row['session_key'], SQLITE3_TEXT);
-                $delStmt->execute();
+                $this->runStmt($delStmt);
                 $delStmt->reset();
                 continue;
             }
@@ -860,26 +1030,32 @@ final class StreamViewerEndpoint
                 $endedAt   = (int)$row['last_seen'];
                 $mergeFindStmt->bindValue(':user',     (string)$row['user'],        SQLITE3_TEXT);
                 $mergeFindStmt->bindValue(':title',    (string)$row['title'],       SQLITE3_TEXT);
-                $mergeFindStmt->bindValue(':sn',       (string)$row['server_name'], SQLITE3_TEXT);
+                $mergeFindStmt->bindValue(':srv',      (int)$row['server_id'],      SQLITE3_INTEGER);
                 $mergeFindStmt->bindValue(':st',       (string)$row['server_type'], SQLITE3_TEXT);
+                $mergeFindStmt->bindValue(':year',     (int)$row['year'],           SQLITE3_INTEGER);
                 $mergeFindStmt->bindValue(':minEnded', $startedAt - $mergeWindowSec, SQLITE3_INTEGER);
                 $mergeFindStmt->bindValue(':maxEnded', $endedAt,                     SQLITE3_INTEGER);
-                $cres = $mergeFindStmt->execute();
-                $cand = $cres ? $cres->fetchArray(SQLITE3_ASSOC) : false;
+                $mergeFindStmt->bindValue(':handover', $startedAt + self::STATS_HANDOVER, SQLITE3_INTEGER);
+                $mergeFindStmt->bindValue(':dev',      (string)$row['device'],       SQLITE3_TEXT);
+                $cand = $mergeFindStmt->execute()->fetchArray(SQLITE3_ASSOC);
                 $mergeFindStmt->reset();
 
                 if ($cand) {
                     $mergeUpdStmt->bindValue(':extra', $durationSec,                            SQLITE3_INTEGER);
                     $mergeUpdStmt->bindValue(':sp',    $short,                                  SQLITE3_INTEGER);
                     $mergeUpdStmt->bindValue(':ss',    $short ? $durationSec : 0,               SQLITE3_INTEGER);
+                    $mergeUpdStmt->bindValue(':start', $startedAt,                              SQLITE3_INTEGER);
                     $mergeUpdStmt->bindValue(':end',   max((int)$cand['ended_at'], $endedAt),   SQLITE3_INTEGER);
                     $mergeUpdStmt->bindValue(':pt',    (string)$row['play_type'],               SQLITE3_TEXT);
                     $mergeUpdStmt->bindValue(':qual',  (string)$row['quality'],                 SQLITE3_TEXT);
                     $mergeUpdStmt->bindValue(':bw',    (int)$row['bandwidth_kbps'],             SQLITE3_INTEGER);
                     $mergeUpdStmt->bindValue(':sres',  (string)($row['stream_resolution'] ?? ''),SQLITE3_TEXT);
                     $mergeUpdStmt->bindValue(':mdur',  (int)($row['media_duration_ms'] ?? 0),    SQLITE3_INTEGER);
+                    $mergeUpdStmt->bindValue(':lib',   (string)$row['library_id'],              SQLITE3_TEXT);
+                    $mergeUpdStmt->bindValue(':year',  (int)$row['year'],                       SQLITE3_INTEGER);
+                    $mergeUpdStmt->bindValue(':spans', $this->joinSpans($this->playSpans($cand), $startedAt, $endedAt), SQLITE3_TEXT);
                     $mergeUpdStmt->bindValue(':id',    (int)$cand['id'],                        SQLITE3_INTEGER);
-                    $mergeUpdStmt->execute();
+                    $this->runStmt($mergeUpdStmt);
                     $mergeUpdStmt->reset();
                     $merged = true;
                 }
@@ -893,7 +1069,7 @@ final class StreamViewerEndpoint
                 $moveStmt->bindValue(':sn',    $row['server_name'],  SQLITE3_TEXT);
                 $moveStmt->bindValue(':st',    $row['server_type'],  SQLITE3_TEXT);
                 $moveStmt->bindValue(':pt',    $row['play_type'],    SQLITE3_TEXT);
-                $moveStmt->bindValue(':ip',    $row['ip_address'],   SQLITE3_TEXT);
+                $moveStmt->bindValue(':ip',    $anonymize ? $this->anonymizeIp((string)$row['ip_address']) : $row['ip_address'], SQLITE3_TEXT);
                 $moveStmt->bindValue(':dev',   $row['device'],       SQLITE3_TEXT);
                 $moveStmt->bindValue(':qual',  $row['quality'],      SQLITE3_TEXT);
                 $moveStmt->bindValue(':bw',    (int)$row['bandwidth_kbps'], SQLITE3_INTEGER);
@@ -904,12 +1080,15 @@ final class StreamViewerEndpoint
                 $moveStmt->bindValue(':mdur',  (int)($row['media_duration_ms'] ?? 0),     SQLITE3_INTEGER);
                 $moveStmt->bindValue(':sp',    $short,                    SQLITE3_INTEGER);
                 $moveStmt->bindValue(':ss',    $short ? $durationSec : 0, SQLITE3_INTEGER);
-                $moveStmt->execute();
+                $moveStmt->bindValue(':srv',   (int)$row['server_id'],     SQLITE3_INTEGER);
+                $moveStmt->bindValue(':lib',   (string)$row['library_id'], SQLITE3_TEXT);
+                $moveStmt->bindValue(':year',  (int)$row['year'],          SQLITE3_INTEGER);
+                $this->runStmt($moveStmt);
                 $moveStmt->reset();
             }
 
             $delStmt->bindValue(':sk', $row['session_key'], SQLITE3_TEXT);
-            $delStmt->execute();
+            $this->runStmt($delStmt);
             $delStmt->reset();
         }
         $moveStmt->close();
@@ -917,25 +1096,44 @@ final class StreamViewerEndpoint
         if ($mergeUpdStmt  !== null) $mergeUpdStmt->close();
         $delStmt->close();
 
-        $db->exec('COMMIT');
-
-        if (mt_rand(1, self::STATS_PRUNE_CHANCE) === 1) {
-            $this->statsPrune($db);
-        }
-
-        $this->saveStatsState($db, $closed > 0 ? true : null);
+        return $closed;
     }
 
     private function statsSessionKey(array $s): string
     {
         $parts = [
             (string)($s['server_type'] ?? ''),
-            (string)($s['server_name'] ?? ''),
+            (string)($s['server_id']   ?? ''),
             (string)($s['session_id']  ?? ''),
-            (string)($s['session_key'] ?? ''),
             (string)($s['title']       ?? ''),
         ];
         return hash('sha256', implode('|', $parts));
+    }
+
+    private function playSpans(array $play): array
+    {
+        $spans = [];
+        foreach (explode(',', $play['spans'] ?: $play['started_at'] . '-' . $play['ended_at']) as $span) {
+            [$from, $to] = explode('-', $span . '-');
+            $spans[] = [(int)$from, (int)$to];
+        }
+        return $spans;
+    }
+
+    private function joinSpans(array $spans, int $from, int $to): string
+    {
+        $spans[] = [$from, $to];
+        sort($spans);
+        $joined = [];
+        foreach ($spans as [$from, $to]) {
+            $last = count($joined) - 1;
+            if ($last >= 0 && $from <= $joined[$last][1]) {
+                $joined[$last][1] = max($joined[$last][1], $to);
+            } else {
+                $joined[] = [$from, $to];
+            }
+        }
+        return count($joined) > 1 ? implode(',', array_map(fn($s) => $s[0] . '-' . $s[1], $joined)) : '';
     }
 
     private function anonymizeIp(string $ip): string
@@ -957,7 +1155,7 @@ final class StreamViewerEndpoint
         if (strlen($bin) === 16 && strncmp($bin, "\0\0\0\0\0\0\0\0\0\0\xff\xff", 12) === 0) {
             return (string)inet_ntop(substr($bin, 12));
         }
-        return $ip;
+        return (string)inet_ntop($bin);
     }
 
     private function isPrivateIp(string $ip): bool
@@ -975,25 +1173,31 @@ final class StreamViewerEndpoint
             || filter_var($this->plainIp($ip), FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE) !== false;
     }
 
-    private function statsPrune(\SQLite3 $db): void
+    private function retentionDays(): int
     {
-        $cfg  = $this->loadCfg();
-        $days = (int)($cfg['STATS_RETENTION_DAYS'] ?? self::STATS_RETENTION_DAYS);
+        $days = (int)($this->loadCfg()['STATS_RETENTION_DAYS'] ?? self::STATS_RETENTION_DAYS);
+        return $days === 0 ? 0 : min(365, max(7, $days));
+    }
 
-        if ($days === 0) return;
-        if ($days < 7)   $days = 7;
-        if ($days > 365) $days = 365;
+    private function pruneOldStats(): void
+    {
+        $days   = $this->retentionDays();
+        $state  = $this->statsState();
+        $oldest = (int)($state['oldest'] ?? 0);
+        if ($days === 0 || $oldest === 0) return;
 
-        $cutoff = time() - ($days * 86400);
-        $stmt = $db->prepare("DELETE FROM watch_history WHERE ended_at < :cutoff AND ended_at > 0");
-        $stmt->bindValue(':cutoff', $cutoff, SQLITE3_INTEGER);
-        $stmt->execute();
-        $stmt->close();
+        $now    = time();
+        $cutoff = $now - $days * 86400;
+        if ($oldest > $cutoff - 86400 || abs($now - (int)($state['pruned'] ?? 0)) < self::STATS_PRUNE_RETRY) return;
 
-        $stmt = $db->prepare("DELETE FROM download_history WHERE downloaded_at < :cutoff");
-        $stmt->bindValue(':cutoff', $cutoff, SQLITE3_INTEGER);
-        $stmt->execute();
-        $stmt->close();
+        $db = $this->openDb();
+        if ($db === null) return;
+        $this->inTransaction($db, function() use ($db, $cutoff) {
+            $this->runSql($db, 'DELETE FROM watch_history WHERE ended_at < :cutoff AND ended_at > 0', [':cutoff' => $cutoff]);
+            $this->runSql($db, 'DELETE FROM download_history WHERE downloaded_at < :cutoff', [':cutoff' => $cutoff]);
+            $this->runSql($db, 'DELETE FROM ip_geo_cache WHERE ip NOT IN (SELECT ip_address FROM watch_history)');
+        });
+        $this->saveStatsState($db, set: ['pruned' => $now]);
     }
 
     private function recordDownloads(array $servers): void
@@ -1021,9 +1225,16 @@ final class StreamViewerEndpoint
             if ($since === '' || @strtotime($since) === false) {
                 $since = gmdate('Y-m-d\TH:i:s\Z', time() - 7 * 86400);
             }
+            $keep = function(string $since, array $ids, int $tries = 0) use ($statePath, $dbFile) {
+                $this->cachePut($statePath, (string)json_encode(['db' => $dbFile, 'since' => $since, 'ids' => $ids, 'tries' => $tries]));
+            };
 
-            $entries = $this->fetchActivityDownloads($srv, $since);
-            if ($entries === null) continue;
+            $whole   = true;
+            $entries = $this->fetchActivityDownloads($srv, $since, $whole);
+            if ($entries === null) {
+                if ($state === null) $keep($since, []);
+                continue;
+            }
 
             $newest = $since;
             $rows   = [];
@@ -1050,8 +1261,10 @@ final class StreamViewerEndpoint
                 ];
             }
 
+            if (!$whole) $newest = $since;
+
             $ids = array_column($rows, 'activity_id');
-            if ($state !== null && !array_diff($ids, $state['ids'])) continue;
+            if ($state !== null && $newest === $since && !array_diff($ids, $state['ids'])) continue;
 
             $db = $this->openDb();
             if ($db === null) return;
@@ -1066,25 +1279,33 @@ final class StreamViewerEndpoint
             $known->close();
 
             if (!empty($rows)) {
-                $rows = $srv['type'] === 'emby'
-                    ? $this->resolveEmbyRows($db, $srv, $rows)
-                    : $this->resolveJfRows($srv, $rows);
-                $this->insertDownloads($db, $srv, $rows);
+                $named = true;
+                $rows  = $srv['type'] === 'emby'
+                    ? $this->resolveEmbyRows($db, $srv, $rows, $named)
+                    : $this->resolveJfRows($srv, $rows, $named);
+                $tries = (int)($state['tries'] ?? 0) + 1;
+                if (!$named && $tries < self::DL_NAME_TRIES) {
+                    $keep($since, $state['ids'] ?? [], $tries);
+                    continue;
+                }
             }
 
-            if ($newest !== $since) {
+            $saved = $this->inTransaction($db, function() use ($db, $srv, $rows, $newest, $since, $metaKey) {
+                if (!empty($rows)) $this->insertDownloads($db, $srv, $rows);
+                if ($newest === $since) return;
                 $stmt = $db->prepare("INSERT OR REPLACE INTO sv_meta(key,val) VALUES(:k, :v)");
                 $stmt->bindValue(':k', $metaKey, SQLITE3_TEXT);
                 $stmt->bindValue(':v', $newest,  SQLITE3_TEXT);
-                $stmt->execute();
+                $this->runStmt($stmt);
                 $stmt->close();
-            }
-
-            $this->cachePut($statePath, (string)json_encode(['db' => $dbFile, 'since' => $newest, 'ids' => $ids]));
+            });
+            if (!$saved) continue;
+            $keep($newest, $ids);
+            if (!empty($rows)) $this->saveStatsState($db);
         }
     }
 
-    private function fetchActivityDownloads(array $srv, string $since): ?array
+    private function fetchActivityDownloads(array $srv, string $since, bool &$whole): ?array
     {
         $headers = $this->mediaAuthHeaders($srv['type'], $srv['token']);
         $out     = [];
@@ -1093,11 +1314,11 @@ final class StreamViewerEndpoint
             $url = $srv['url'] . '/System/ActivityLog/Entries?minDate=' . rawurlencode($since)
                  . '&limit=' . self::DL_ACTIVITY_LIMIT . '&startIndex=' . $start;
             [$body, $code] = $this->httpGet($url, $headers);
-            if ($body === null || $code < 200 || $code >= 300) return $page === 0 ? null : $out;
-
-            $data  = @json_decode($body, true);
-            $items = $data['Items'] ?? null;
-            if (!is_array($items)) return $page === 0 ? null : $out;
+            $items = $body !== null && $code >= 200 && $code < 300 ? (@json_decode($body, true)['Items'] ?? null) : null;
+            if (!is_array($items)) {
+                $whole = false;
+                return $page === 0 ? null : $out;
+            }
 
             foreach ($items as $e) {
                 if (!is_array($e)) continue;
@@ -1122,10 +1343,10 @@ final class StreamViewerEndpoint
         return '';
     }
 
-    private function resolveJfRows(array $srv, array $rows): array
+    private function resolveJfRows(array $srv, array $rows, bool &$named): array
     {
-        $users = $this->fetchJfUserNames($srv);
-        $items = $this->fetchJfItems($srv, array_unique(array_filter(array_column($rows, 'item_id'))));
+        $users = $this->fetchJfUserNames($srv, $named);
+        $items = $this->fetchJfItems($srv, array_unique(array_filter(array_column($rows, 'item_id'))), $named);
         foreach ($rows as &$r) {
             $r['user'] = $users[$r['user_id']] ?? 'Unknown';
             $item = $items[$r['item_id']] ?? null;
@@ -1139,9 +1360,9 @@ final class StreamViewerEndpoint
         return $rows;
     }
 
-    private function resolveEmbyRows(\SQLite3 $db, array $srv, array $rows): array
+    private function resolveEmbyRows(\SQLite3 $db, array $srv, array $rows, bool &$named): array
     {
-        $users  = array_values($this->fetchJfUserNames($srv));
+        $users  = array_values($this->fetchJfUserNames($srv, $named));
         usort($users, fn($a, $b) => strlen($b) <=> strlen($a));
 
         $tplKey = 'dl_tpl_' . (int)$srv['id'];
@@ -1173,7 +1394,7 @@ final class StreamViewerEndpoint
             $item = null;
             if ($text !== '' && $searches < 20) {
                 $searches++;
-                $item = $this->embySearchExact($srv, $text);
+                $item = $this->embySearchExact($srv, $text, $named);
             } elseif ($user !== '' && $searches < 20) {
                 $rest  = trim(preg_replace('/(?<!\w)' . preg_quote($user, '/') . '(?!\w)/u', ' ', $name));
                 $words = preg_split('/\s+/u', $rest) ?: [];
@@ -1182,7 +1403,7 @@ final class StreamViewerEndpoint
                     for ($i = 0; $i + $len <= $n && $searches < 20; $i++) {
                         $cand = implode(' ', array_slice($words, $i, $len));
                         $searches++;
-                        $item = $this->embySearchExact($srv, $cand);
+                        $item = $this->embySearchExact($srv, $cand, $named);
                         if ($item !== null) {
                             $text = $cand;
                             $tpl  = str_replace([$cand, $user], ['{1}', '{0}'], $name);
@@ -1221,12 +1442,15 @@ final class StreamViewerEndpoint
         return '/^' . $re . '$/u';
     }
 
-    private function embySearchExact(array $srv, string $term): ?array
+    private function embySearchExact(array $srv, string $term, bool &$named): ?array
     {
         $url = $srv['url'] . '/Items?Recursive=true&Limit=5&IncludeItemTypes=Movie,Episode,Audio'
              . '&Fields=SeriesName,ParentIndexNumber,IndexNumber,AlbumArtist&SearchTerm=' . rawurlencode($term);
         [$body, $code] = $this->httpGet($url, $this->mediaAuthHeaders($srv['type'], $srv['token']));
-        if ($body === null || $code < 200 || $code >= 300) return null;
+        if ($body === null || $code < 200 || $code >= 300) {
+            $named = false;
+            return null;
+        }
         $data = @json_decode($body, true);
         foreach ((array)($data['Items'] ?? []) as $item) {
             if (!is_array($item)) continue;
@@ -1242,12 +1466,14 @@ final class StreamViewerEndpoint
         return null;
     }
 
-    private function fetchJfUserNames(array $srv): array
+    private function fetchJfUserNames(array $srv, bool &$named): array
     {
         [$body, $code] = $this->httpGet($srv['url'] . '/Users', $this->mediaAuthHeaders($srv['type'], $srv['token']));
-        if ($body === null || $code < 200 || $code >= 300) return [];
-        $list = @json_decode($body, true);
-        if (!is_array($list)) return [];
+        $list = $body !== null && $code >= 200 && $code < 300 ? @json_decode($body, true) : null;
+        if (!is_array($list)) {
+            $named = false;
+            return [];
+        }
         $map = [];
         foreach ($list as $u) {
             $id = $this->str($u['Id'] ?? '');
@@ -1256,7 +1482,7 @@ final class StreamViewerEndpoint
         return $map;
     }
 
-    private function fetchJfItems(array $srv, array $ids): array
+    private function fetchJfItems(array $srv, array $ids, bool &$named): array
     {
         $map = [];
         foreach (array_chunk(array_values($ids), 50) as $chunk) {
@@ -1265,7 +1491,10 @@ final class StreamViewerEndpoint
             $url = $srv['url'] . '/Items?Ids=' . implode(',', $clean)
                  . '&Fields=SeriesName,ParentIndexNumber,IndexNumber,AlbumArtist';
             [$body, $code] = $this->httpGet($url, $this->mediaAuthHeaders($srv['type'], $srv['token']));
-            if ($body === null || $code < 200 || $code >= 300) continue;
+            if ($body === null || $code < 200 || $code >= 300) {
+                $named = false;
+                continue;
+            }
             $data = @json_decode($body, true);
             foreach ((array)($data['Items'] ?? []) as $item) {
                 if (!is_array($item)) continue;
@@ -1288,6 +1517,7 @@ final class StreamViewerEndpoint
             SELECT 1 FROM download_history
             WHERE server_type = :stype AND user = :user
               AND ((:iid != '' AND item_id = :iid) OR (:iid = '' AND title = :title))
+              AND (server_index = :srv OR (user_id = :uid AND (:uid != '' OR title = :title)))
               AND downloaded_at BETWEEN :from AND :to LIMIT 1
         ");
         $ins = $db->prepare("
@@ -1298,7 +1528,6 @@ final class StreamViewerEndpoint
                 (:srv, :sname, :stype, :aid, :uid, :user, :iid, :title, :series, :mtype, :device, :at)
         ");
 
-        $db->exec('BEGIN');
         foreach ($rows as $r) {
             if ($r['item_id'] !== '' || $r['title'] !== '') {
                 $dup->reset();
@@ -1306,6 +1535,8 @@ final class StreamViewerEndpoint
                 $dup->bindValue(':user',  $r['user'],    SQLITE3_TEXT);
                 $dup->bindValue(':iid',   $r['item_id'], SQLITE3_TEXT);
                 $dup->bindValue(':title', $r['title'],   SQLITE3_TEXT);
+                $dup->bindValue(':srv',   (int)$srv['id'], SQLITE3_INTEGER);
+                $dup->bindValue(':uid',   $r['user_id'], SQLITE3_TEXT);
                 $dup->bindValue(':from',  $r['at'] - self::DL_DEDUP_SEC, SQLITE3_INTEGER);
                 $dup->bindValue(':to',    $r['at'] + self::DL_DEDUP_SEC, SQLITE3_INTEGER);
                 if ($dup->execute()->fetchArray(SQLITE3_NUM)) continue;
@@ -1324,15 +1555,15 @@ final class StreamViewerEndpoint
             $ins->bindValue(':mtype',  $r['media_type'], SQLITE3_TEXT);
             $ins->bindValue(':device', $r['device'], SQLITE3_TEXT);
             $ins->bindValue(':at',     $r['at'], SQLITE3_INTEGER);
-            $ins->execute();
+            $this->runStmt($ins);
         }
-        $db->exec('COMMIT');
         $dup->close();
         $ins->close();
     }
 
-    private function resolveGeoIps(\SQLite3 $db): void
+    private function resolveGeoIps(\SQLite3 $db): ?bool
     {
+        $anonymize = ($this->loadCfg()['STATS_ANONYMIZE_IP'] ?? '0') === '1';
 
         $res = $db->query("
             SELECT DISTINCT h.ip_address
@@ -1340,15 +1571,21 @@ final class StreamViewerEndpoint
             LEFT JOIN ip_geo_cache g ON g.ip = h.ip_address
             WHERE h.ip_address != '' AND g.ip IS NULL
         ");
-        if ($res === false) return;
+        if ($res === false) return null;
 
-        $ips = [];
-        while (count($ips) < 100 && ($row = $res->fetchArray(SQLITE3_ASSOC))) {
+        $ips  = [];
+        $more = false;
+        while ($row = $res->fetchArray(SQLITE3_ASSOC)) {
             $ip = (string)$row['ip_address'];
-            if ($this->isGlobalIp($ip)) $ips[$ip] = $this->plainIp($ip);
+            if (!$this->isGlobalIp($ip)) continue;
+            if (count($ips) === 100) {
+                $more = true;
+                break;
+            }
+            $ips[$ip] = $this->plainIp($anonymize ? $this->anonymizeIp($ip) : $ip);
         }
         $res->finalize();
-        if (empty($ips)) return;
+        if (empty($ips)) return false;
 
         $payload = [];
         foreach (array_unique($ips) as $query) {
@@ -1360,11 +1597,12 @@ final class StreamViewerEndpoint
             json_encode($payload)
         );
 
-        if ($body === null || $code !== 200) return;
+        if ($body === null || $code !== 200) return null;
         $results = @json_decode($body, true);
-        if (!is_array($results)) return;
+        if (!is_array($results)) return null;
 
         $now  = time();
+        $done = 0;
         $stmt = $db->prepare("
             INSERT OR REPLACE INTO ip_geo_cache
                 (ip, country_code, country, region, city, lat, lon, cached_at)
@@ -1374,7 +1612,9 @@ final class StreamViewerEndpoint
         foreach ($results as $r) {
             if (!is_array($r)) continue;
             $r = array_filter($r, 'is_scalar');
-            $asked = array_keys($ips, (string)($r['query'] ?? ''), true);
+            $query = (string)($r['query'] ?? '');
+            if (!filter_var($query, FILTER_VALIDATE_IP)) continue;
+            $asked = array_keys($ips, $this->plainIp($query), true);
             if (($r['status'] ?? '') !== 'success') $r = [];
             foreach ($asked as $ip) {
                 $stmt->bindValue(':ip', (string)$ip,                       SQLITE3_TEXT);
@@ -1385,11 +1625,12 @@ final class StreamViewerEndpoint
                 $stmt->bindValue(':la', (float)($r['lat'] ?? 0),           SQLITE3_FLOAT);
                 $stmt->bindValue(':lo', (float)($r['lon'] ?? 0),           SQLITE3_FLOAT);
                 $stmt->bindValue(':ca', $now,                              SQLITE3_INTEGER);
-                $stmt->execute();
+                if ($stmt->execute() !== false) $done++;
                 $stmt->reset();
             }
         }
         $stmt->close();
+        return $done > 0 ? $more : null;
     }
 
     private function isLocalUrl(string $url): bool
@@ -1726,7 +1967,8 @@ final class StreamViewerEndpoint
 
             $index = $i;
             $id    = (int)($cfg["SERVER{$i}_ID"] ?? 0) ?: $i;
-            $servers[] = compact('index', 'id', 'type', 'name', 'url', 'token');
+            $machine   = (string)($cfg["SERVER{$i}_MACHINE"] ?? '');
+            $servers[] = compact('index', 'id', 'type', 'name', 'url', 'token', 'machine');
         }
         return $servers;
     }
@@ -1852,7 +2094,7 @@ final class StreamViewerEndpoint
             $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
             $took = (float)curl_getinfo($ch, CURLINFO_TOTAL_TIME);
             $e    = $errno[spl_object_id($ch)] ?? -1;
-            $err  = $e === CURLE_OK ? null : (($e > 0 ? curl_strerror($e) : null) ?: 'Request failed');
+            $err  = $this->curlFailure($e);
             curl_multi_remove_handle($mh, $ch);
             curl_close($ch);
 
@@ -1862,6 +2104,7 @@ final class StreamViewerEndpoint
             if ($err === null && $code >= 200 && $code < 300) {
                 if ($index > 0) $this->resetFailure($index);
                 $results[$i] = $this->parseSessions($srv, $body ?: '', $detailBodies[$i] ?? '');
+                if ($rediscover && $srv['type'] === 'plex' && $srv['machine'] === '' && $results[$i]['ok']) $this->keepMachineId($srv);
                 continue;
             }
 
@@ -1891,7 +2134,7 @@ final class StreamViewerEndpoint
 
             $retry = $this->fetchSessions(['url' => $newUrl] + $srv);
             if ($retry['ok'] ?? false) {
-                $this->updateServerUrl($index, $newUrl);
+                $this->updateServer($srv, 'URL', $newUrl);
                 $this->resetFailure($index);
                 $results[$i] = $retry;
             }
@@ -1982,24 +2225,24 @@ final class StreamViewerEndpoint
     {
         $data = @json_decode($body, true);
         if (!is_array($data)) return ['ok' => false, 'sessions' => [], 'error' => 'Invalid JSON response'];
+        if (!is_array($data['MediaContainer'] ?? null)) return ['ok' => false, 'sessions' => [], 'error' => 'Unexpected response'];
 
         $sessions = [];
         foreach ((array)($data['MediaContainer']['Metadata'] ?? []) as $item) {
             if (!is_array($item)) continue;
             $player   = $item['Player']   ?? [];
             $user     = $item['User']     ?? [];
-            $media    = $item['Media'][0] ?? [];
-            $stream   = $media['Part'][0] ?? [];
-            $videoS   = null;
-            $audioS   = null;
-            $subS     = null;
+            $media    = $this->plexSelected($item['Media'] ?? null) ?? [];
+            $stream   = $this->plexSelected($media['Part'] ?? null) ?? [];
+            $tracks   = [];
 
             foreach ((array)($stream['Stream'] ?? []) as $s) {
-                $streamType = $this->int($s['streamType'] ?? 0);
-                if ($streamType === 1 && $videoS === null) $videoS = $s;
-                if ($streamType === 2 && $audioS === null) $audioS = $s;
-                if ($streamType === 3 && $subS   === null) $subS   = $s;
+                if (is_array($s)) $tracks[$this->int($s['streamType'] ?? 0)][] = $s;
             }
+            $videoS = $this->plexSelected($tracks[1] ?? null);
+            $audioS = $this->plexSelected($tracks[2] ?? null);
+            $subS   = $this->plexSelected($tracks[3] ?? null);
+            if (!empty($audioS['selected']) && empty($subS['selected'])) $subS = null;
 
             $playType  = $this->normalizePlexPlayType($item);
             $resConversion = '';
@@ -2074,11 +2317,22 @@ final class StreamViewerEndpoint
                 'transcode_buffer_pct'  => 0,
                 'thumb_url'             => $thumbUrl,
                 'media_type'            => strtolower($this->str($item['type']            ?? null, 'video')),
+                'library_id'            => $this->str($item['librarySectionID']           ?? ''),
+                'year'                  => ($item['type'] ?? '') === 'movie' ? $this->int($item['year'] ?? 0) : 0,
                 'summary'               => $this->str($item['summary']                    ?? ''),
             ]);
         }
 
         return ['ok' => true, 'sessions' => $sessions];
+    }
+
+    private function plexSelected($list): ?array
+    {
+        $list = array_values(array_filter(is_array($list) ? $list : [], 'is_array'));
+        foreach ($list as $entry) {
+            if (!empty($entry['selected'])) return $entry;
+        }
+        return $list[0] ?? null;
     }
 
     private function normalizePlexPlayType(array $item): string
@@ -2126,6 +2380,7 @@ final class StreamViewerEndpoint
     {
         if ($w > 0) {
             if ($w >= 3200) return '4K';
+            if ($w >= 2200) return '1440p';
             if ($w >= 1600) return '1080p';
             if ($w >= 1100) return '720p';
             if ($w >= 700)  return '480p';
@@ -2134,6 +2389,7 @@ final class StreamViewerEndpoint
         }
         if ($h <= 0) return '';
         if ($h >= 2000) return '4K';
+        if ($h >= 1300) return '1440p';
         if ($h >= 900)  return '1080p';
         if ($h >= 600)  return '720p';
         if ($h >= 350)  return '480p';
@@ -2208,6 +2464,7 @@ final class StreamViewerEndpoint
     {
         $data = @json_decode($body, true);
         if (!is_array($data)) return ['ok' => false, 'sessions' => [], 'error' => 'Invalid JSON response'];
+        if (strncmp(ltrim($body), '[', 1) !== 0) return ['ok' => false, 'sessions' => [], 'error' => 'Unexpected response'];
 
         $sessions = [];
         foreach ($data as $item) {
@@ -2228,14 +2485,14 @@ final class StreamViewerEndpoint
             $videoCodec = $audioCodec = $container = $quality = '';
             $audioSpatial = $subLang = $subCodec = '';
             $bitrate = $audioChannels = $bitDepth = 0;
-            $videoBits = $audioBits = 0;
+            $fileBits = $videoBits = $audioBits = 0;
             $videoRange = '';
             $srcW = 0;
 
-            $src = $nowPlaying['MediaSources'][0] ?? null;
-            if (is_array($src)) {
+            $src = $this->jfPlayingSource($nowPlaying['MediaSources'] ?? null, $playState['MediaSourceId'] ?? null);
+            if ($src !== null) {
                 $container = $this->jfContainer($src['Container'] ?? '', $src['Path'] ?? $nowPlaying['Path'] ?? '');
-                $bitrate   = (int)($this->int($src['Bitrate'] ?? 0) / 1000);
+                $fileBits  = $this->int($src['Bitrate'] ?? 0);
                 $streams   = $src['MediaStreams'] ?? [];
             } else {
                 $container = $this->jfContainer($nowPlaying['Container'] ?? '', $nowPlaying['Path'] ?? '');
@@ -2279,7 +2536,7 @@ final class StreamViewerEndpoint
                 }
             }
 
-            $fileBits = $this->int($nowPlaying['Bitrate'] ?? 0) ?: ($videoCodec !== '' ? $videoBits : $audioBits);
+            $fileBits = $fileBits ?: $this->int($nowPlaying['Bitrate'] ?? 0) ?: ($videoCodec !== '' ? $videoBits : $audioBits);
 
             $hwAccel = '';
             $transcodeReasons = '';
@@ -2287,7 +2544,7 @@ final class StreamViewerEndpoint
             if ($transInfo !== null) {
                 if ($videoCodec === '') $videoCodec = $this->str($transInfo['VideoCodec']    ?? '');
                 if ($audioCodec === '') $audioCodec = $this->str($transInfo['AudioCodec']    ?? '');
-                if ($bitrate    === 0)  $bitrate    = (int)($this->int($transInfo['Bitrate'] ?? 0) / 1000);
+                $bitrate = (int)($this->int($transInfo['Bitrate'] ?? 0) / 1000);
                 if ($quality    === '') {
                     $h = $this->int($transInfo['Height'] ?? 0);
                     if ($h > 0) $quality = (string)$h;
@@ -2363,11 +2620,22 @@ final class StreamViewerEndpoint
                 'transcode_buffer_pct'  => $transcodeBufPct,
                 'thumb_url'             => $thumbUrl,
                 'media_type'            => $mediaType,
+                'library_id'            => $this->jfLibraryId($srv, $this->str($nowPlaying['Path'] ?? '')),
+                'year'                  => $mediaType === 'movie' ? $this->int($nowPlaying['ProductionYear'] ?? 0) : 0,
                 'summary'               => $this->str($nowPlaying['Overview']    ?? ''),
             ]);
         }
 
         return ['ok' => true, 'sessions' => $sessions];
+    }
+
+    private function jfPlayingSource($sources, $id): ?array
+    {
+        $sources = array_values(array_filter(is_array($sources) ? $sources : [], 'is_array'));
+        foreach ($sources as $src) {
+            if ($id !== null && ($src['Id'] ?? null) === $id) return $src;
+        }
+        return $sources[0] ?? null;
     }
 
     private function normalizeJfPlayType(?array $transInfo, string $playMethod): string
@@ -2387,7 +2655,7 @@ final class StreamViewerEndpoint
         if (count($names) < 2) return $names[0] ?? '';
         $ext = strtolower(pathinfo($this->str($path), PATHINFO_EXTENSION));
         foreach ($names as $n) if (strtolower($n) === $ext) return $n;
-        return $names[0];
+        return in_array('mp4', $names, true) ? 'mp4' : $names[0];
     }
 
     private function jfHwAccel(array $transInfo): string
@@ -2471,6 +2739,8 @@ final class StreamViewerEndpoint
                 'session_key'    => $id,
                 'title'          => $title,
                 'media_type'     => $live ? 'channel' : ($this->str($media['type'] ?? '') ?: (preg_match('/\bS\d+E\d+\b/i', $title) ? 'episode' : 'video')),
+                'library_id'     => $this->str($media['library'] ?? ''),
+                'year'           => ($media['type'] ?? '') === 'movie' ? $this->int($entry['year'] ?? 0) : 0,
                 'user'           => $this->str($entry['profile_name'] ?? $entry['username'] ?? null, 'Unknown'),
                 'device'         => $this->str($entry['device_name'] ?? $entry['device_model'] ?? null, 'Unknown'),
                 'client'         => $this->str($entry['client_name'] ?? ''),
@@ -2571,6 +2841,7 @@ final class StreamViewerEndpoint
                     default => 'video',
                 },
                 'overview' => $this->str($item['overview'] ?? ''),
+                'library' => $this->str($item['library_id'] ?? ''),
             ];
         }
         $this->cachePut($cachePath, (string)json_encode(['server' => $serverKey, 'media' => $media]));
@@ -2835,9 +3106,12 @@ final class StreamViewerEndpoint
 
     private function normalizeSession(array $raw): array
     {
-        $ipRaw = (string)($raw['ip_address'] ?? '');
-        $ip    = (strpos($ipRaw, ':') !== false && substr_count($ipRaw, ':') === 1)
-            ? explode(':', $ipRaw)[0] : $ipRaw;
+        $ip = (string)($raw['ip_address'] ?? '');
+        if (preg_match('/^\[([^\]]+)\](?::\d+)?$/', $ip, $m)) {
+            $ip = $m[1];
+        } elseif (substr_count($ip, ':') === 1) {
+            $ip = explode(':', $ip)[0];
+        }
 
         $progressMs  = max(0, (int)($raw['progress_ms'] ?? 0));
         $durationMs  = max(0, (int)($raw['duration_ms'] ?? 0));
@@ -2853,6 +3127,8 @@ final class StreamViewerEndpoint
             'plex_session_uuid'     => $this->sanitizeStr($raw['plex_session_uuid']     ?? ''),
             'title'                 => $this->sanitizeStr($raw['title']                 ?? 'Unknown'),
             'media_type'            => $this->sanitizeStr($raw['media_type']            ?? 'video'),
+            'library_id'            => $this->sanitizeStr($raw['library_id']            ?? ''),
+            'year'                  => max(0, (int)($raw['year']                        ?? 0)),
             'user'                  => $this->sanitizeStr($raw['user']                  ?? 'Unknown'),
             'device'                => $this->sanitizeStr($raw['device']                ?? 'Unknown'),
             'client'                => $this->sanitizeStr($raw['client']                ?? ''),
@@ -3128,17 +3404,21 @@ final class StreamViewerEndpoint
     private function concurrentEvents(\SQLite3 $db, int $cutoff): array
     {
         $stmt = $db->prepare("
-            SELECT started_at, ended_at FROM watch_history
+            SELECT started_at, ended_at, spans FROM watch_history
             WHERE ended_at >= :cutoff AND started_at > 0 AND ended_at > started_at
             UNION ALL
-            SELECT first_seen, MAX(last_seen, first_seen + 1) FROM active_sessions WHERE first_seen > 0
+            SELECT first_seen, MAX(last_seen, first_seen + 1), '' FROM active_sessions WHERE first_seen > 0
         ");
         $stmt->bindValue(':cutoff', $cutoff, SQLITE3_INTEGER);
         $res = $stmt->execute();
         $events = [];
-        while ($row = $res->fetchArray(SQLITE3_NUM)) {
-            $events[] = [(int)$row[0], 1];
-            $events[] = [(int)$row[1], -1];
+        while ($row = $res->fetchArray(SQLITE3_ASSOC)) {
+            foreach ($this->playSpans($row) as [$from, $to]) {
+                $from = max($from, $cutoff);
+                if ($to <= $from) continue;
+                $events[] = [$from, 1];
+                $events[] = [$to, -1];
+            }
         }
         $stmt->close();
         usort($events, function($a, $b) { return $a[0] - $b[0] ?: $a[1] - $b[1]; });
@@ -3160,15 +3440,14 @@ final class StreamViewerEndpoint
     private function statsPeriodCutoff(): int
     {
         $days = $this->statsPeriodDays();
-        return $days > 0 ? time() - ($days * 86400) : 0;
+        return $days > 0 ? (new \DateTime('today'))->modify('-' . ($days - 1) . ' days')->getTimestamp() : 0;
     }
 
     private function statsFillStart(\SQLite3 $db): \DateTime
     {
-        $days  = $this->statsPeriodDays();
         $start = new \DateTime('today');
-        if ($days > 0) return $start->modify('-' . ($days - 1) . ' days');
-        $first = (int)@$db->querySingle("SELECT MIN(started_at) FROM watch_history WHERE started_at > 0");
+        $first = $this->statsPeriodCutoff()
+              ?: (int)@$db->querySingle("SELECT MIN(started_at) FROM watch_history WHERE started_at > 0");
         return ($first > 0 && $first < time()) ? $start->setTimestamp($first)->setTime(0, 0) : $start;
     }
 
@@ -3360,8 +3639,9 @@ final class StreamViewerEndpoint
         $db = $this->statsDb();
 
         $cutoff   = $this->statsPeriodCutoff();
-        $page     = max(1, (int)($_GET['page'] ?? 1));
-        $perPage  = min(100, max(5, (int)($_GET['per_page'] ?? 20)));
+        $export   = ($_GET['export'] ?? '') === '1';
+        $page     = $export ? 1 : max(1, (int)($_GET['page'] ?? 1));
+        $perPage  = $export ? self::HISTORY_EXPORT_MAX : min(100, max(5, (int)($_GET['per_page'] ?? 20)));
         $offset   = ($page - 1) * $perPage;
 
         $filterUser   = trim((string)($_GET['user'] ?? ''));
@@ -3439,7 +3719,7 @@ final class StreamViewerEndpoint
                    play_type, ip_address, duration_sec, started_at, ended_at
             FROM watch_history
             WHERE {$where}
-            ORDER BY ended_at DESC
+            ORDER BY ended_at DESC, id DESC
             LIMIT :limit OFFSET :offset
         ");
         foreach ($binds as $k => [$v, $t]) $stmt->bindValue($k, $v, $t);
@@ -3554,7 +3834,7 @@ final class StreamViewerEndpoint
         $st = $db->prepare("
             SELECT downloaded_at, user, title, server_type, server_name, device, media_type
             FROM download_history WHERE $where
-            ORDER BY downloaded_at DESC LIMIT :limit OFFSET :offset
+            ORDER BY downloaded_at DESC, id DESC LIMIT :limit OFFSET :offset
         ");
         $bind($st);
         $st->bindValue(':limit',  $perPage, SQLITE3_INTEGER);
@@ -3979,22 +4259,26 @@ final class StreamViewerEndpoint
         while ($row = $res->fetchArray(SQLITE3_ASSOC)) {
             $mt = (string)($row['media_type'] ?? '');
             $libraryActivity[] = [
-                'label' => trim((string)$row['server_name'] . ' - ' . ($mtLabels[$mt] ?? ucfirst($mt))),
-                'plays' => (int)$row['cnt'],
-                'hours' => round((int)$row['total_sec'] / 3600, 1),
+                'server' => (string)$row['server_name'],
+                'type'   => $mtLabels[$mt] ?? ucfirst($mt),
+                'plays'  => (int)$row['cnt'],
+                'hours'  => round((int)$row['total_sec'] / 3600, 1),
             ];
         }
         $stmt->close();
 
-        $tz = new \DateTimeZone(date_default_timezone_get());
         $concurrentDays = [];
         $running = 0;
-        foreach ($this->concurrentEvents($db, $cutoff) as $ev) {
-            $running += $ev[1];
-            $day = (new \DateTime("@{$ev[0]}"))->setTimezone($tz)->format('Y-m-d');
-            if (!isset($concurrentDays[$day]) || $running > $concurrentDays[$day]['peak']) {
-                $concurrentDays[$day] = ['date' => $day, 'peak' => max(0, $running)];
+        $day = '';
+        foreach ($this->concurrentEvents($db, $cutoff) as [$at, $step]) {
+            $next = date('Y-m-d', $at);
+            while ($day !== '' && $day < $next) {
+                $day = date('Y-m-d', strtotime($day . ' +1 day'));
+                if ($running > 0) $concurrentDays[$day] = ['date' => $day, 'peak' => $running];
             }
+            $day = $next;
+            $running += $step;
+            if ($running > ($concurrentDays[$day]['peak'] ?? 0)) $concurrentDays[$day] = ['date' => $day, 'peak' => $running];
         }
 
         $stmt = $db->prepare("
@@ -4128,6 +4412,12 @@ final class StreamViewerEndpoint
             $this->json(['ok' => false, 'error' => 'Invalid database path'], 400);
             return;
         }
+        if ((string)($_POST['path'] ?? '') !== $dir) {
+            $this->json(['ok' => false, 'error' => 'The database path has changed. Reload the page and try again.'], 409);
+        }
+        if (!self::onMountedDisk($dir)) {
+            $this->json(['ok' => false, 'error' => 'The statistics database is not available'], 409);
+        }
 
         if ($this->db !== null) {
             @$this->db->close();
@@ -4149,7 +4439,7 @@ final class StreamViewerEndpoint
         }
 
         if (!empty($errors)) {
-            $this->json(['ok' => false, 'error' => 'Could not remove: ' . implode(', ', $errors)], 500);
+            $this->json(['ok' => false, 'error' => 'Could not remove: {files}', 'files' => implode(', ', $errors)], 500);
             return;
         }
 
@@ -4273,7 +4563,7 @@ final class StreamViewerEndpoint
             ];
 
             $stmt = $db->prepare("
-                SELECT library_name, library_type, total_items, episode_count, synced_at
+                SELECT library_id, library_name, library_type, total_items, episode_count, played, synced_at
                 FROM library_cache
                 WHERE server_index = :idx
                 ORDER BY library_type ASC, library_name ASC
@@ -4282,50 +4572,18 @@ final class StreamViewerEndpoint
             $res = $stmt->execute();
             while ($row = $res->fetchArray(SQLITE3_ASSOC)) {
                 $srvData['libraries'][] = [
+                    'id'            => $row['library_id'],
                     'name'          => $row['library_name'],
                     'type'          => $row['library_type'],
                     'total_items'   => (int)$row['total_items'],
                     'episode_count' => (int)$row['episode_count'],
+                    'played'        => $row['played'],
                 ];
                 $srvData['synced_at'] = max($srvData['synced_at'], (int)$row['synced_at']);
             }
             $stmt->close();
 
-            $typeToLibs = [];
-            $typeTotals = [];
-            foreach ($srvData['libraries'] as $idx => &$lib) {
-                $lib['watched'] = 0;
-                $t = $lib['type'];
-                $lib['watched_total'] = $t === 'movie' ? $lib['total_items'] : ($t === 'show' ? $lib['episode_count'] : 0);
-                if (!isset($typeToLibs[$t])) { $typeToLibs[$t] = []; $typeTotals[$t] = 0; }
-                $typeToLibs[$t][] = $idx;
-                $typeTotals[$t] += $lib['watched_total'] ?: $lib['total_items'];
-            }
-            unset($lib);
-
-            foreach ($typeToLibs as $libType => $indices) {
-                $mediaTypes = $this->libraryTypeToMediaTypes($libType);
-                if (empty($mediaTypes)) continue;
-                $placeholders = implode(',', array_fill(0, count($mediaTypes), '?'));
-                $q = $db->prepare("
-                    SELECT COUNT(DISTINCT title) AS cnt
-                    FROM watch_history
-                    WHERE server_name = ? AND media_type IN ({$placeholders})
-                ");
-                $q->bindValue(1, $srv['name'], SQLITE3_TEXT);
-                foreach ($mediaTypes as $k => $mt) $q->bindValue($k + 2, $mt, SQLITE3_TEXT);
-                $totalWatched = (int)($q->execute()->fetchArray(SQLITE3_ASSOC)['cnt'] ?? 0);
-                $q->close();
-
-                $totalForType = $typeTotals[$libType];
-                if ($totalForType > 0 && $totalWatched > 0) {
-                    foreach ($indices as $idx) {
-                        $base  = $srvData['libraries'][$idx]['watched_total'];
-                        $share = (int)round($totalWatched * (($base ?: $srvData['libraries'][$idx]['total_items']) / $totalForType));
-                        $srvData['libraries'][$idx]['watched'] = $base > 0 ? min($share, $base) : $share;
-                    }
-                }
-            }
+            $srvData['libraries'] = $this->countWatched($db, $srv, $srvData['libraries']);
 
             $result[] = $srvData;
         }
@@ -4347,6 +4605,70 @@ final class StreamViewerEndpoint
         ]);
     }
 
+    private function countWatched(\SQLite3 $db, array $srv, array $libs): array
+    {
+        $rows = function(string $sql) use ($db, $srv): array {
+            $stmt = $db->prepare($sql);
+            $stmt->bindValue(':srv',  $srv['id'],   SQLITE3_INTEGER);
+            $stmt->bindValue(':type', $srv['type'], SQLITE3_TEXT);
+            $res  = $stmt->execute();
+            $rows = [];
+            while ($row = $res->fetchArray(SQLITE3_ASSOC)) $rows[] = $row;
+            $stmt->close();
+            return $rows;
+        };
+
+        $known = [];
+        foreach ($rows("
+            SELECT library_id, media_type, SUM(MAX(1, years)) AS cnt FROM (
+                SELECT library_id, media_type, COUNT(DISTINCT NULLIF(year, 0)) AS years FROM watch_history
+                WHERE server_id = :srv AND server_type = :type AND library_id != ''
+                GROUP BY library_id, media_type, title
+            ) GROUP BY library_id, media_type
+        ") as $row) $known[$row['library_id']][$row['media_type']] = (int)$row['cnt'];
+
+        $byMedia = [];
+        foreach ($libs as $i => &$lib) {
+            $media = $this->libraryMediaType($lib['type']);
+            $count = $known[$lib['id']] ?? [];
+            $lib['watched_total'] = $media === 'movie' ? $lib['total_items'] : ($media === 'episode' ? $lib['episode_count'] : 0);
+            $lib['watched']       = $media === '' ? array_sum($count) : ($count[$media] ?? 0);
+            if ($lib['played'] !== null) {
+                $lib['watched_total'] = $lib['total_items'];
+                $lib['watched']       = $lib['played'];
+            }
+            $lib['estimate']      = false;
+            if ($lib['watched_total'] > 0) $lib['watched'] = min($lib['watched'], $lib['watched_total']);
+            if ($media !== '') $byMedia[$media][] = $i;
+        }
+        unset($lib);
+
+        foreach ($rows("
+            SELECT media_type, COUNT(DISTINCT title) AS cnt FROM watch_history
+            WHERE server_id = :srv AND server_type = :type AND library_id = ''
+              AND (media_type, title) NOT IN (
+                  SELECT media_type, title FROM watch_history
+                  WHERE server_id = :srv AND server_type = :type AND library_id != ''
+              )
+            GROUP BY media_type
+        ") as ['media_type' => $media, 'cnt' => $rest]) {
+            $room = [];
+            foreach ($byMedia[$media] ?? [] as $i) {
+                $room[$i] = $libs[$i]['watched_total'] > 0 ? $libs[$i]['watched_total'] - $libs[$i]['watched'] : $libs[$i]['total_items'];
+            }
+            $sum = array_sum($room);
+            foreach (array_filter($room) as $i => $n) {
+                $share = (int)round($rest * $n / $sum);
+                if ($libs[$i]['watched_total'] > 0) $share = min($share, $n);
+                $libs[$i]['watched'] += $share;
+                $libs[$i]['estimate'] = count($room) > 1;
+                $rest -= $share;
+                $sum  -= $n;
+            }
+        }
+        return $libs;
+    }
+
     private function replyGetRecentlyAdded(): void
     {
         $db = $this->statsDb();
@@ -4355,8 +4677,8 @@ final class StreamViewerEndpoint
         $ids   = $this->serverIdList($this->getEnabledServers($this->loadCfg()));
 
         $stmt = $db->prepare("
-            SELECT title, media_type, server_name, server_type, library_name, added_at,
-                   COALESCE(type_label, '-') AS type_label
+            SELECT title, media_type, server_index, server_name, server_type, library_name, added_at,
+                   COALESCE(type_label, '-') AS type_label, library_id, year, play_title
             FROM recently_added
             WHERE server_index IN ({$ids})
             ORDER BY added_at DESC
@@ -4367,14 +4689,22 @@ final class StreamViewerEndpoint
 
         $items = [];
         while ($row = $res->fetchArray(SQLITE3_ASSOC)) {
+            $series = $row['play_title'] !== '' && in_array($row['media_type'], ['episode', 'show'], true);
+            $same   = $series ? "substr(title || ' - ', 1, length(:title)) = :title" : 'title = :title';
 
             $wStmt = $db->prepare("
-                SELECT COUNT(*) AS cnt FROM watch_history
-                WHERE title = :title AND server_name = :sn
+                SELECT 1 FROM watch_history
+                WHERE server_id = :srv AND server_type = :type AND {$same}
+                  AND (library_id = :lib OR '' IN (library_id, :lib))
+                  AND (year = :year OR 0 IN (year, :year))
+                LIMIT 1
             ");
-            $wStmt->bindValue(':title', $row['title'], SQLITE3_TEXT);
-            $wStmt->bindValue(':sn', $row['server_name'], SQLITE3_TEXT);
-            $watched = ((int)($wStmt->execute()->fetchArray(SQLITE3_ASSOC)['cnt'] ?? 0)) > 0;
+            $wStmt->bindValue(':srv',   $row['server_index'], SQLITE3_INTEGER);
+            $wStmt->bindValue(':type',  $row['server_type'],  SQLITE3_TEXT);
+            $wStmt->bindValue(':title', $row['play_title'] ?: $row['title'], SQLITE3_TEXT);
+            $wStmt->bindValue(':lib',   $row['library_id'],   SQLITE3_TEXT);
+            $wStmt->bindValue(':year',  $row['year'],         SQLITE3_INTEGER);
+            $watched = $wStmt->execute()->fetchArray(SQLITE3_NUM) !== false;
             $wStmt->close();
 
             $items[] = [
@@ -4407,7 +4737,12 @@ final class StreamViewerEndpoint
     private function libState(int $id): ?array
     {
         $st = @json_decode((string)@file_get_contents(self::CACHE_DIR . '/lib_' . $id . '.json'), true);
-        return is_array($st) ? $st : null;
+        return is_array($st) && ($st['db'] ?? '') === $this->libStateDb() ? $st : null;
+    }
+
+    private function libStateDb(): string
+    {
+        return self::STATS_SCHEMA_VER . ':' . $this->statsDbFile();
     }
 
     private function serverIdList(array $servers): string
@@ -4437,81 +4772,96 @@ final class StreamViewerEndpoint
 
             }
 
-            $this->cachePut(self::CACHE_DIR . '/lib_' . (int)$srv['id'] . '.json',
-                (string)json_encode(['at' => $now, 'ok' => $libraries !== null]));
-
-            if ($libraries === null) continue;
-
-            $db->exec('BEGIN');
-
-            $delLib = $db->prepare("DELETE FROM library_cache WHERE server_index = :idx");
-            $delLib->bindValue(':idx', $srv['id'], SQLITE3_INTEGER);
-            $delLib->execute();
-            $delLib->close();
-
-            $delRecent = $db->prepare("DELETE FROM recently_added WHERE server_index = :idx");
-            $delRecent->bindValue(':idx', $srv['id'], SQLITE3_INTEGER);
-            $delRecent->execute();
-            $delRecent->close();
-
-            $insLib = $db->prepare("
-                INSERT INTO library_cache
-                    (server_index, server_name, server_type, library_id, library_name,
-                     library_type, total_items, episode_count, synced_at)
-                VALUES (:idx, :sn, :st, :lid, :ln, :lt, :ti, :ec, :now)
-            ");
-            foreach ($libraries as $lib) {
-                $insLib->bindValue(':idx',  $srv['id'],                             SQLITE3_INTEGER);
-                $insLib->bindValue(':sn',   $this->sanitizeStr($srv['name']),        SQLITE3_TEXT);
-                $insLib->bindValue(':st',   $this->sanitizeStr($srv['type']),        SQLITE3_TEXT);
-                $insLib->bindValue(':lid',  $this->sanitizeStr($lib['id'] ?? ''),    SQLITE3_TEXT);
-                $insLib->bindValue(':ln',   $this->sanitizeStr($lib['name'] ?? ''),  SQLITE3_TEXT);
-                $insLib->bindValue(':lt',   $this->sanitizeStr($lib['type'] ?? ''),  SQLITE3_TEXT);
-                $insLib->bindValue(':ti',   (int)($lib['total_items'] ?? 0),         SQLITE3_INTEGER);
-                $insLib->bindValue(':ec',   (int)($lib['episode_count'] ?? 0),       SQLITE3_INTEGER);
-                $insLib->bindValue(':now',  $now,                                    SQLITE3_INTEGER);
-                $insLib->execute();
-                $insLib->reset();
+            $saved = $libraries !== null
+                && $this->inTransaction($db, fn() => $this->storeLibraries($db, $srv, $libraries, $recentItems, $now));
+            if ($libraries === null || $saved) {
+                $this->cachePut(self::CACHE_DIR . '/lib_' . (int)$srv['id'] . '.json',
+                    (string)json_encode(['db' => $this->libStateDb(), 'at' => $now, 'ok' => $saved]));
             }
-            $insLib->close();
-
-            if (is_array($recentItems)) {
-                $insRecent = $db->prepare("
-                    INSERT INTO recently_added
-                        (server_index, server_name, server_type, title, media_type,
-                         library_name, type_label, added_at, synced_at)
-                    VALUES (:idx, :sn, :st, :title, :mt, :ln, :tl, :at, :now)
-                ");
-                foreach ($recentItems as $item) {
-                    $insRecent->bindValue(':idx',   $srv['id'],                                 SQLITE3_INTEGER);
-                    $insRecent->bindValue(':sn',    $this->sanitizeStr($srv['name']),            SQLITE3_TEXT);
-                    $insRecent->bindValue(':st',    $this->sanitizeStr($srv['type']),            SQLITE3_TEXT);
-                    $insRecent->bindValue(':title', $this->sanitizeStr($item['title'] ?? ''),    SQLITE3_TEXT);
-                    $insRecent->bindValue(':mt',    $this->sanitizeStr($item['media_type'] ?? ''), SQLITE3_TEXT);
-                    $insRecent->bindValue(':ln',    $this->sanitizeStr($item['library'] ?? ''),  SQLITE3_TEXT);
-                    $insRecent->bindValue(':tl',    $this->sanitizeStr($item['type_label'] ?? '-'), SQLITE3_TEXT);
-                    $insRecent->bindValue(':at',    (int)($item['added_at'] ?? 0),               SQLITE3_INTEGER);
-                    $insRecent->bindValue(':now',   $now,                                        SQLITE3_INTEGER);
-                    $insRecent->execute();
-                    $insRecent->reset();
-                }
-                $insRecent->close();
-            }
-
-            $db->exec('COMMIT');
-            $synced++;
+            if ($saved) $synced++;
         }
 
         return $synced;
     }
 
-    private function libraryTypeToMediaTypes(string $libType): array
+    private function storeLibraries(\SQLite3 $db, array $srv, array $libraries, ?array $recentItems, int $now): void
+    {
+        $idx  = (int)$srv['id'];
+        $old  = [];
+        $res  = $db->query("SELECT library_id, total_items, episode_count, played FROM library_cache
+                            WHERE server_index = {$idx} AND server_type = '{$srv['type']}'");
+        while ($row = $res->fetchArray(SQLITE3_ASSOC)) $old[$row['library_id']] = $row;
+
+        if (!$db->exec("DELETE FROM library_cache WHERE server_index = {$idx}")) throw new \RuntimeException('SQLite');
+
+        $insLib = $db->prepare("
+            INSERT OR REPLACE INTO library_cache
+                (server_index, server_name, server_type, library_id, library_name,
+                 library_type, total_items, episode_count, played, synced_at)
+            VALUES (:idx, :sn, :st, :lid, :ln, :lt, :ti, :ec, :pl, :now)
+        ");
+        foreach ($libraries as $lib) {
+            $id   = $this->sanitizeStr($lib['id'] ?? '');
+            $prev = $old[$id] ?? [];
+            $insLib->bindValue(':idx',  $idx,                                    SQLITE3_INTEGER);
+            $insLib->bindValue(':sn',   $this->sanitizeStr($srv['name']),        SQLITE3_TEXT);
+            $insLib->bindValue(':st',   $this->sanitizeStr($srv['type']),        SQLITE3_TEXT);
+            $insLib->bindValue(':lid',  $id,                                     SQLITE3_TEXT);
+            $insLib->bindValue(':ln',   $this->sanitizeStr($lib['name'] ?? ''),  SQLITE3_TEXT);
+            $insLib->bindValue(':lt',   $this->sanitizeStr($lib['type'] ?? ''),  SQLITE3_TEXT);
+            $insLib->bindValue(':ti',   (int)($lib['total_items']   ?? $prev['total_items']   ?? 0), SQLITE3_INTEGER);
+            $insLib->bindValue(':ec',   (int)($lib['episode_count'] ?? $prev['episode_count'] ?? 0), SQLITE3_INTEGER);
+            $insLib->bindValue(':pl',   $lib['played'] ?? $prev['played'] ?? null,                   SQLITE3_INTEGER);
+            $insLib->bindValue(':now',  $now,                                    SQLITE3_INTEGER);
+            $this->runStmt($insLib);
+            $insLib->reset();
+        }
+        $insLib->close();
+
+        if ($recentItems === null) return;
+        if (!$db->exec("DELETE FROM recently_added WHERE server_index = {$idx}")) throw new \RuntimeException('SQLite');
+
+        $insRecent = $db->prepare("
+            INSERT INTO recently_added
+                (server_index, server_name, server_type, title, media_type,
+                 library_name, type_label, added_at, synced_at, library_id, year, play_title)
+            VALUES (:idx, :sn, :st, :title, :mt, :ln, :tl, :at, :now, :lib, :year, :plays)
+        ");
+        foreach ($recentItems as $item) {
+            $insRecent->bindValue(':idx',   $idx,                                        SQLITE3_INTEGER);
+            $insRecent->bindValue(':sn',    $this->sanitizeStr($srv['name']),            SQLITE3_TEXT);
+            $insRecent->bindValue(':st',    $this->sanitizeStr($srv['type']),            SQLITE3_TEXT);
+            $insRecent->bindValue(':title', $this->sanitizeStr($item['title'] ?? ''),    SQLITE3_TEXT);
+            $insRecent->bindValue(':mt',    $this->sanitizeStr($item['media_type'] ?? ''), SQLITE3_TEXT);
+            $insRecent->bindValue(':ln',    $this->sanitizeStr($item['library'] ?? ''),  SQLITE3_TEXT);
+            $insRecent->bindValue(':tl',    $this->sanitizeStr($item['type_label'] ?? '-'), SQLITE3_TEXT);
+            $insRecent->bindValue(':at',    (int)($item['added_at'] ?? 0),               SQLITE3_INTEGER);
+            $insRecent->bindValue(':now',   $now,                                        SQLITE3_INTEGER);
+            $insRecent->bindValue(':lib',   $item['library_id'],                         SQLITE3_TEXT);
+            $insRecent->bindValue(':year',  $item['year'],                               SQLITE3_INTEGER);
+            $insRecent->bindValue(':plays', $item['play_title'],                         SQLITE3_TEXT);
+            $this->runStmt($insRecent);
+            $insRecent->reset();
+        }
+        $insRecent->close();
+    }
+
+    private function fetchCount(string $url, array $headers, string $path): ?int
+    {
+        [$body, $code] = $this->httpGet($url, $headers);
+        if ($body === null || $code < 200 || $code >= 300) return null;
+        $data = @json_decode($body, true);
+        foreach (explode('.', $path) as $key) $data = is_array($data) ? ($data[$key] ?? null) : null;
+        return is_numeric($data) ? $this->int($data) : null;
+    }
+
+    private function libraryMediaType(string $libType): string
     {
         return match($libType) {
-            'movie'  => ['movie'],
-            'show'   => ['episode'],
-            'artist', 'music' => ['track'],
-            default  => [],
+            'movie'           => 'movie',
+            'show'            => 'episode',
+            'artist', 'music' => 'track',
+            default           => '',
         };
     }
 
@@ -4564,7 +4914,10 @@ final class StreamViewerEndpoint
 
     private function fetchSiloLibraries(array $srv): ?array
     {
-        $url = $srv['url'] . self::SILO_API . '/admin/insights/library';
+        $days  = $this->retentionDays();
+        $range = $days === 0 ? 'range=all'
+            : 'range=custom&from_date=' . gmdate('Y-m-d', time() - $days * 86400) . '&to_date=' . gmdate('Y-m-d');
+        $url   = $srv['url'] . self::SILO_API . '/admin/insights/library?' . $range;
         [$body, $code] = $this->httpGet($url, $this->mediaAuthHeaders('silo', $srv['token']), followRedirects: false);
         return $code === 200 && $body !== null ? $this->parseSiloLibraries($body) : null;
     }
@@ -4584,6 +4937,7 @@ final class StreamViewerEndpoint
                 'type'          => 'other',
                 'total_items'   => $this->int($item['titles'] ?? 0),
                 'episode_count' => 0,
+                'played'        => is_numeric($item['played_titles'] ?? null) ? max(0, $this->int($item['played_titles'])) : null,
             ];
         }
         return $libraries;
@@ -4598,8 +4952,8 @@ final class StreamViewerEndpoint
         ]);
         if ($body === null || $code < 200 || $code >= 300) return null;
 
-        $data = @json_decode($body, true);
-        $dirs = $data['MediaContainer']['Directory'] ?? [];
+        $data = @json_decode($body, true)['MediaContainer'] ?? null;
+        $dirs = is_array($data) ? ($data['Directory'] ?? []) : null;
         if (!is_array($dirs)) return null;
 
         $libraries = [];
@@ -4622,28 +4976,18 @@ final class StreamViewerEndpoint
                 default  => $secType,
             };
 
-            $countUrl = $srv['url'] . '/library/sections/' . $secId . '/all?X-Plex-Container-Size=0&X-Plex-Container-Start=0';
-            [$cBody, $cCode] = $this->httpGet($countUrl, [
-                'X-Plex-Token' => $srv['token'],
-                'Accept'        => 'application/json',
-            ]);
-            $totalItems = 0;
-            $episodeCount = 0;
-            if ($cBody !== null && $cCode >= 200 && $cCode < 300) {
-                $cData = @json_decode($cBody, true);
-                $totalItems = $this->int($cData['MediaContainer']['totalSize'] ?? 0);
-            }
+            $ofType  = match($secType) {
+                'artist' => '&type=9',
+                'photo'  => '&type=13&clusterZoomLevel=1',
+                default  => '',
+            };
 
+            $sizeUrl = $srv['url'] . '/library/sections/' . $secId . '/all?X-Plex-Container-Size=0&X-Plex-Container-Start=0';
+            $headers = ['X-Plex-Token' => $srv['token'], 'Accept' => 'application/json'];
+            $totalItems   = $this->fetchCount($sizeUrl . $ofType, $headers, 'MediaContainer.totalSize');
+            $episodeCount = $totalItems === null ? null : 0;
             if ($secType === 'show' && $totalItems > 0) {
-                $epUrl = $srv['url'] . '/library/sections/' . $secId . '/all?type=4&X-Plex-Container-Size=0&X-Plex-Container-Start=0';
-                [$eBody, $eCode] = $this->httpGet($epUrl, [
-                    'X-Plex-Token' => $srv['token'],
-                    'Accept'        => 'application/json',
-                ]);
-                if ($eBody !== null && $eCode >= 200 && $eCode < 300) {
-                    $eData = @json_decode($eBody, true);
-                    $episodeCount = $this->int($eData['MediaContainer']['totalSize'] ?? 0);
-                }
+                $episodeCount = $this->fetchCount($sizeUrl . '&type=4', $headers, 'MediaContainer.totalSize');
             }
 
             $libraries[] = [
@@ -4667,8 +5011,8 @@ final class StreamViewerEndpoint
         ]);
         if ($body === null || $code < 200 || $code >= 300) return null;
 
-        $data  = @json_decode($body, true);
-        $items = $data['MediaContainer']['Metadata'] ?? [];
+        $data  = @json_decode($body, true)['MediaContainer'] ?? null;
+        $items = is_array($data) ? ($data['Metadata'] ?? []) : null;
         if (!is_array($items)) return null;
 
         $result = [];
@@ -4713,6 +5057,9 @@ final class StreamViewerEndpoint
                 'media_type' => $mediaType,
                 'type_label' => $typeLabel,
                 'library'    => $this->str($item['librarySectionTitle'] ?? ''),
+                'library_id' => $this->str($item['librarySectionID'] ?? ''),
+                'year'       => $type === 'movie' ? $this->int($item['year'] ?? 0) : 0,
+                'play_title' => $this->playTitle($type, $title, $typeLabel, $this->buildTitle($item)),
                 'added_at'   => $this->int($item['addedAt'] ?? 0),
             ];
         }
@@ -4720,27 +5067,90 @@ final class StreamViewerEndpoint
         return $result;
     }
 
-    private function fetchJfLibraries(array $srv): ?array
+    private function playTitle(string $type, string $title, string $label, string $full): string
     {
-        $url = $srv['url'] . '/Library/VirtualFolders';
-        [$body, $code, $err] = $this->httpGet($url, $this->mediaAuthHeaders($srv['type'], $srv['token']));
+        return match(strtolower($type)) {
+            'episode' => ltrim($label !== '-' ? "{$title} - {$label} - " : "{$full} - "),
+            'season'  => ltrim($title . ' - ' . ($label !== '-' ? substr($label, 0, strcspn($label, ' ')) : 'S00') . 'E'),
+            'show'    => ltrim("{$title} - S"),
+            default   => trim($full),
+        };
+    }
+
+    private function fetchJfFolders(array $srv, int $timeout = self::HTTP_TIMEOUT): ?array
+    {
+        [$body, $code] = $this->httpGet($srv['url'] . '/Library/VirtualFolders', $this->mediaAuthHeaders($srv['type'], $srv['token']), timeout: $timeout);
         if ($body === null || $code < 200 || $code >= 300) return null;
 
-        $folders = @json_decode($body, true);
-        if (!is_array($folders)) return null;
+        if (!is_array(json_decode($body))) return null;
 
-        $libraries = [];
-        foreach ($folders as $folder) {
+        $folders = [];
+        foreach (json_decode($body, true) as $folder) {
             if (!is_array($folder)) continue;
 
-            $libId   = $this->str($folder['ItemId'] ?? '');
-            $libName = $this->str($folder['Name'] ?? '');
-            $collType = strtolower($this->str($folder['CollectionType'] ?? ''));
+            $id   = $this->str($folder['ItemId'] ?? '');
+            $name = $this->str($folder['Name'] ?? '');
+            if ($name === '' || !preg_match('/^[a-zA-Z0-9\-]+$/', $id)) continue;
 
-            if ($libId === '' || $libName === '') continue;
+            $paths = array_merge((array)($folder['Locations'] ?? []), array_column((array)($folder['LibraryOptions']['PathInfos'] ?? []), 'NetworkPath'));
+            $folders[] = [
+                'id'    => $id,
+                'name'  => $name,
+                'type'  => strtolower($this->str($folder['CollectionType'] ?? '')),
+                'paths' => array_values(array_filter(array_map(fn($p) => rtrim($this->str($p), '/\\'), $paths), 'strlen')),
+            ];
+        }
+        return $folders;
+    }
 
-            if (!preg_match('/^[a-zA-Z0-9\-]+$/', $libId)) continue;
+    private function keepJfFolders(array $srv, array $folders): void
+    {
+        $this->cachePut(self::CACHE_DIR . '/folders_' . (int)$srv['id'] . '.json', (string)json_encode([
+            'server'  => hash('sha256', $srv['url'] . "\0" . $srv['token']),
+            'at'      => time(),
+            'folders' => $folders,
+        ]));
+    }
 
+    private function jfLibraryId(array $srv, string $path): string
+    {
+        if ($path === '' || ($this->loadCfg()['STATS_ENABLED'] ?? '0') !== '1') return '';
+
+        $cache = @json_decode((string)@file_get_contents(self::CACHE_DIR . '/folders_' . (int)($srv['id'] ?? 0) . '.json'), true);
+        if (($cache['server'] ?? '') !== hash('sha256', $srv['url'] . "\0" . $srv['token'])) $cache = ['at' => 0, 'folders' => []];
+
+        $id = $this->folderOf($cache['folders'], $path);
+        if (time() - (int)$cache['at'] < ($id !== '' ? self::JF_FOLDERS_TTL : self::LIBRARY_CACHE_TTL)) return $id;
+
+        $folders = $this->fetchJfFolders($srv, 2) ?? $cache['folders'];
+        $this->keepJfFolders($srv, $folders);
+        return $this->folderOf($folders, $path);
+    }
+
+    private function folderOf(array $folders, string $path): string
+    {
+        $id   = '';
+        $best = 0;
+        foreach ($folders as $folder) {
+            foreach ($folder['paths'] as $root) {
+                $len = strlen($root);
+                if ($len > $best && strncmp($path, $root, $len) === 0 && strpbrk($path[$len] ?? '', '/\\') !== false) {
+                    $id   = $folder['id'];
+                    $best = $len;
+                }
+            }
+        }
+        return $id;
+    }
+
+    private function fetchJfLibraries(array $srv): ?array
+    {
+        $folders = $this->fetchJfFolders($srv);
+        if ($folders === null) return null;
+        $this->keepJfFolders($srv, $folders);
+
+        $libraries = [];
+        foreach ($folders as ['id' => $libId, 'name' => $libName, 'type' => $collType]) {
             $libType = match($collType) {
                 'movies'      => 'movie',
                 'tvshows'     => 'show',
@@ -4749,25 +5159,20 @@ final class StreamViewerEndpoint
                 'homevideos'  => 'photo',
                 default       => $collType,
             };
+            $ofType = match($libType) {
+                'movie' => '&IncludeItemTypes=Movie&CollapseBoxSetItems=false',
+                'show'  => '&IncludeItemTypes=Series&CollapseBoxSetItems=false',
+                'music' => '&IncludeItemTypes=MusicAlbum',
+                'photo' => '&IncludeItemTypes=Photo,Video',
+                default => '',
+            };
 
-            $countUrl = $srv['url'] . '/Items?ParentId=' . rawurlencode($libId)
-                      . '&Recursive=true&Limit=0&Fields=BasicSyncInfo';
-            [$cBody, $cCode] = $this->httpGet($countUrl, $this->mediaAuthHeaders($srv['type'], $srv['token']));
-            $totalItems = 0;
-            $episodeCount = 0;
-            if ($cBody !== null && $cCode >= 200 && $cCode < 300) {
-                $cData = @json_decode($cBody, true);
-                $totalItems = $this->int($cData['TotalRecordCount'] ?? 0);
-            }
-
+            $countUrl = $srv['url'] . '/Items?ParentId=' . rawurlencode($libId) . '&Recursive=true&Limit=0';
+            $headers  = $this->mediaAuthHeaders($srv['type'], $srv['token']);
+            $totalItems   = $this->fetchCount($countUrl . $ofType, $headers, 'TotalRecordCount');
+            $episodeCount = $totalItems === null ? null : 0;
             if ($libType === 'show' && $totalItems > 0) {
-                $epUrl = $srv['url'] . '/Items?ParentId=' . rawurlencode($libId)
-                       . '&Recursive=true&IncludeItemTypes=Episode&Limit=0';
-                [$eBody, $eCode] = $this->httpGet($epUrl, $this->mediaAuthHeaders($srv['type'], $srv['token']));
-                if ($eBody !== null && $eCode >= 200 && $eCode < 300) {
-                    $eData = @json_decode($eBody, true);
-                    $episodeCount = $this->int($eData['TotalRecordCount'] ?? 0);
-                }
+                $episodeCount = $this->fetchCount($countUrl . '&IncludeItemTypes=Episode', $headers, 'TotalRecordCount');
             }
 
             $libraries[] = [
@@ -4782,24 +5187,31 @@ final class StreamViewerEndpoint
         return $libraries;
     }
 
-    private function fetchJfRecentlyAdded(array $srv, array $libraries): array
+    private function fetchJfRecentlyAdded(array $srv, array $libraries): ?array
     {
-        $items = [];
+        $items  = [];
+        $failed = 0;
+        $asked  = 0;
         foreach ($libraries as $lib) {
             if (in_array($lib['type'], ['boxsets', 'playlists'], true)) continue;
+            $asked++;
 
             $url = $srv['url'] . '/Items?ParentId=' . rawurlencode((string)$lib['id'])
                  . '&SortBy=DateCreated&SortOrder=Descending&Limit=10'
-                 . '&Recursive=true&IncludeItemTypes=Movie,Episode,Season,Audio,MusicAlbum'
-                 . '&Fields=DateCreated';
+                 . '&Recursive=true&IncludeItemTypes=Movie,Episode,Season,Audio,MusicAlbum&CollapseBoxSetItems=false'
+                 . '&Fields=DateCreated,ProductionYear';
             [$body, $code] = $this->httpGet($url, $this->mediaAuthHeaders($srv['type'], $srv['token']));
-            if ($body === null || $code < 200 || $code >= 300) continue;
+            $added = $body !== null && $code >= 200 && $code < 300 ? (@json_decode($body, true)['Items'] ?? null) : null;
+            if (!is_array($added)) {
+                $failed++;
+                continue;
+            }
 
-            $data = @json_decode($body, true);
-            foreach ((array)($data['Items'] ?? []) as $item) {
-                if (is_array($item)) $items[] = [$item, (string)$lib['name']];
+            foreach ($added as $item) {
+                if (is_array($item)) $items[] = [$item, $lib];
             }
         }
+        if ($asked > 0 && $failed === $asked) return null;
 
         $result = [];
         foreach ($items as [$item, $library]) {
@@ -4845,7 +5257,10 @@ final class StreamViewerEndpoint
                 'title'      => $title,
                 'media_type' => $mediaType,
                 'type_label' => $typeLabel,
-                'library'    => $library,
+                'library'    => $library['name'],
+                'library_id' => $library['id'],
+                'year'       => $type === 'Movie' ? $this->int($item['ProductionYear'] ?? 0) : 0,
+                'play_title' => $this->playTitle($type, $title, $typeLabel, $this->buildJfTitle($item)),
                 'added_at'   => $addedAt,
             ];
         }
@@ -4870,6 +5285,7 @@ final class StreamViewerEndpoint
         $sessionId   = trim((string)($_POST['session_id']     ?? ''));
         $sessionKey  = trim((string)($_POST['session_key']    ?? ''));
         $plexUuid    = trim((string)($_POST['plex_session_uuid'] ?? ''));
+        $title       = trim((string)($_POST['title']          ?? ''));
         $reason      = substr(strip_tags(trim((string)($_POST['reason'] ?? 'Stream terminated by administrator'))), 0, 200);
 
         if ($sessionId === '' && $sessionKey === '') $this->json(['error' => 'Missing session identifier'], 400);
@@ -4884,6 +5300,14 @@ final class StreamViewerEndpoint
         if ($srv === null) $this->json(['error' => 'Invalid server'], 400);
 
         ['type' => $type, 'url' => $url, 'token' => $token] = $srv;
+
+        if ($title !== '' && in_array($type, ['jellyfin', 'emby'], true)) {
+            $live = $this->fetchJellyfinSessions($srv);
+            if (!$live['ok']) $this->json(['ok' => false, 'error' => $live['error']]);
+            $playing = array_column($live['sessions'], 'title', 'session_id')[$sessionId] ?? null;
+            if ($playing === null) $this->json(['ok' => true]);
+            if ($playing !== $title) $this->json(['ok' => false, 'error' => 'This device is now playing something else']);
+        }
 
         $result = match($type) {
             'plex'             => $this->killPlexSession($url, $token, $sessionKey, $plexUuid, $reason),
@@ -4998,18 +5422,18 @@ final class StreamViewerEndpoint
         ]);
         $body = curl_exec($ch);
         $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $err  = curl_error($ch) ?: null;
+        $err  = $this->curlFailure(curl_errno($ch));
         curl_close($ch);
 
-        if ($err || $body === false) {
-            $this->json(['ok' => false, 'error' => 'Cannot reach plex.tv: ' . ($err ?? 'empty')], 502);
+        if ($err !== null) {
+            $this->json(['ok' => false, 'error' => 'Could not reach plex.tv: {reason}', 'reason' => $err], 502);
         }
 
         $data  = @json_decode($body, true);
         $pinId = $this->int($data['id'] ?? 0);
         $pin   = $this->str($data['code'] ?? '');
         if ($pinId <= 0 || $pin === '') {
-            $this->json(['ok' => false, 'error' => "Bad PIN response from plex.tv (HTTP {$code})"], 502);
+            $this->json(['ok' => false, 'error' => 'Unexpected response from plex.tv (HTTP {code})', 'code' => $code], 502);
         }
 
         $forwardUrl = trim((string)($_GET['forward_url'] ?? ''));
@@ -5098,13 +5522,14 @@ final class StreamViewerEndpoint
     private function plexRediscoverUrl(array $srv): string
     {
         $token = $srv['token'] ?? '';
-        $name  = $srv['name']  ?? '';
         if ($token === '') return '';
+
+        [$key, $wanted] = $srv['machine'] !== '' ? ['machine_id', $srv['machine']] : ['name', trim($srv['name'])];
 
         $currentIsLocal = $this->isLocalUrl($srv['url'] ?? '');
 
         foreach ($this->plexDiscover($token) as $s) {
-            if (trim($s['name']) !== trim($name)) continue;
+            if (trim($s[$key]) !== $wanted) continue;
 
             $conns = array_filter($s['connections'], function($c) use ($currentIsLocal) {
                 if ($c['relay']) return false;
@@ -5450,6 +5875,16 @@ final class StreamViewerEndpoint
         return '';
     }
 
+    private function keepMachineId(array $srv): void
+    {
+        $asked = self::CACHE_DIR . '/machine_' . (int)$srv['id'];
+        if ($this->cacheGet($asked, self::IDENTITY_RETRY * 1000) !== null) return;
+        $this->cachePut($asked, '1');
+
+        $id = $this->fetchPlexMachineId($srv['url']);
+        if (preg_match('/^[A-Za-z0-9-]{1,64}$/D', $id) && $this->updateServer($srv, 'MACHINE', $id)) @unlink($asked);
+    }
+
     private function replyCheckLocalMismatch(): void
     {
         $localContainers = $this->detectLocalPlexContainers();
@@ -5533,7 +5968,7 @@ final class StreamViewerEndpoint
 
         $lc     = $byMid[$remoteMid];
         $newUrl = 'http://' . $lc['ip'] . ':' . $lc['port'];
-        if (!$this->updateServerUrl($index, $newUrl)) {
+        if (!$this->updateServer(['index' => $index, 'url' => $currentUrl], 'URL', $newUrl)) {
             $this->json(['ok' => false, 'error' => 'Failed to update configuration'], 500);
         }
 
@@ -5541,20 +5976,18 @@ final class StreamViewerEndpoint
         $this->json(['ok' => true, 'new_url' => $newUrl]);
     }
 
-    private function updateServerUrl(int $index, string $newUrl): bool
+    private function updateServer(array $srv, string $key, string $value): bool
     {
         $raw = @file_get_contents(self::CFG_FILE);
         if ($raw === false) return false;
 
-        $key     = "SERVER{$index}_URL";
-        $escaped = self::iniValue(rtrim(trim($newUrl), '/'));
-        $pattern = '/^(' . preg_quote($key, '/') . ')=".*"$/m';
-        $replace = $key . '="' . $escaped . '"';
-        $new     = preg_match($pattern, $raw)
-            ? preg_replace($pattern, $replace, $raw)
-            : rtrim($raw) . "\n" . $replace . "\n";
+        $slot = "SERVER{$srv['index']}_";
+        $cfg  = @my_parse_ini_string($raw) ?: [];
+        if (rtrim(trim((string)($cfg["{$slot}URL"] ?? '')), '/') !== $srv['url']) return false;
 
-        return self::writeCfgFile($new);
+        $line = "{$slot}{$key}=\"" . self::iniValue($value) . '"';
+        $new  = preg_replace_callback("/^{$slot}{$key}=.*$/m", fn() => $line, $raw, -1, $found);
+        return self::writeCfgFile($found ? $new : rtrim($raw) . "\n{$line}\n");
     }
 
     private function httpGet(string $url, array $headers = [], bool $forceVerify = false, bool $followRedirects = true, int $timeout = self::HTTP_TIMEOUT): array
@@ -5568,9 +6001,25 @@ final class StreamViewerEndpoint
         $ch = $this->getCurlHandle($url, $headers, $forceVerify || $this->verifySsl, $followRedirects, $timeout);
         $body = curl_exec($ch);
         $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $err  = curl_error($ch) ?: null;
+        $err  = $this->curlFailure(curl_errno($ch));
         curl_close($ch);
         return [$body === false ? null : $body, $code, $err];
+    }
+
+    private function curlFailure(int $errno): ?string
+    {
+        return match ($errno) {
+            CURLE_OK                   => null,
+            CURLE_COULDNT_RESOLVE_HOST => "Couldn't resolve host name",
+            CURLE_COULDNT_CONNECT      => "Couldn't connect to server",
+            CURLE_OPERATION_TIMEDOUT   => 'Timeout was reached',
+            CURLE_SSL_CONNECT_ERROR    => 'SSL connect error',
+            CURLE_SSL_CACERT           => 'The SSL certificate was not accepted',
+            CURLE_GOT_NOTHING,
+            CURLE_SEND_ERROR,
+            CURLE_RECV_ERROR           => 'The server closed the connection',
+            default                    => ($errno > 0 ? curl_strerror($errno) : null) ?: 'Request failed',
+        };
     }
 
     private function getCurlHandle(string $url, array $headers, bool $verify, bool $followRedirects, int $timeout = self::HTTP_TIMEOUT): \CurlHandle
@@ -5609,7 +6058,7 @@ final class StreamViewerEndpoint
         ]);
         $body = curl_exec($ch);
         $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $err  = curl_error($ch) ?: null;
+        $err  = $this->curlFailure(curl_errno($ch));
         curl_close($ch);
         return [$body === false ? null : $body, $code, $err];
     }

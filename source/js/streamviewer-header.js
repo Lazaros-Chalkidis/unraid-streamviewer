@@ -1,6 +1,6 @@
 /* ============================================================================
    STREAM VIEWER
-   Copyright (C) 2026 Lazaros Chalkidis
+   Copyright (C) 2026-27 Lazaros Chalkidis
    License: GPLv3
    ========================================================================= */
 
@@ -49,10 +49,11 @@ function StreamViewerButton(){
         loading = true;
 
         var base = '/plugins/streamviewer/';
-        var left = window.SVCore ? 2 : 3;
+        var left = window.SVCore ? 3 : 4;
         var done = function(){
             if(--left === 0) window.SVPopup.toggle(navItem, show);
         };
+        load('link', { rel: 'stylesheet', href: base + 'css/colors.css' + query }, done);
         load('link', { rel: 'stylesheet', href: base + 'css/widget.css' + query }, done);
         if(!window.SVCore) load('script', { src: base + 'js/streamviewer-core.js' + query }, done);
         load('script', { src: base + 'js/streamviewer-popup.js' + query }, done);
@@ -68,6 +69,8 @@ function StreamViewerButton(){
         if(link){
             link.title = SVI18n.t('Active Streams');
             link.setAttribute('aria-label', SVI18n.t('Active Streams'));
+            var label = link.querySelector('span');
+            if(label) label.textContent = SVI18n.t('Active Streams');
             var img = link.querySelector('img, b.system, i.system, b.fa');
             if(img){
                 var svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -86,22 +89,10 @@ function StreamViewerButton(){
                 p.setAttribute('fill','currentColor');
                 svg.appendChild(p);
                 img.parentNode.replaceChild(svg, img);
-
-                var iconColor = getComputedStyle(link).color || '#ccc';
-                svg.setAttribute('stroke', iconColor);
             }
 
-            link.style.position = 'relative';
             badge = document.createElement('span');
-            badge.style.position = 'absolute';
-            badge.style.top = '0px';
-            badge.style.right = '0.5rem';
-            badge.style.background = 'transparent';
-            badge.style.color = '#486dba';
-            badge.style.fontSize = '10px';
-            badge.style.display = 'flex';
-            badge.style.lineHeight = '1';
-            badge.style.pointerEvents = 'none';
+            badge.className = 'sv-count';
             link.appendChild(badge);
         }
 

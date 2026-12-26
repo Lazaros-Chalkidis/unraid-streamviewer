@@ -3,17 +3,17 @@ Icon="img/streamviewer.png"
 Title="Stream Viewer Settings"
 ---
 <?php
-require_once '/usr/local/emhttp/plugins/streamviewer/include/streamviewer_i18n.php';
-sv_i18n_init($locale ?? '');
-
 /* ============================================================================
    STREAM VIEWER
-   Copyright (C) 2026 Lazaros Chalkidis
+   Copyright (C) 2026-27 Lazaros Chalkidis
    License: GPLv3
    ========================================================================= */
 
 require_once '/usr/local/emhttp/plugins/dynamix/include/Helpers.php';
 require_once '/usr/local/emhttp/plugins/streamviewer/include/streamviewer_api.php';
+require_once '/usr/local/emhttp/plugins/streamviewer/include/streamviewer_i18n.php';
+
+sv_i18n_init($locale ?? '');
 
 const SV_PLUGIN      = 'streamviewer';
 const SV_CFG_FILE    = '/boot/config/plugins/streamviewer/streamviewer.cfg';
@@ -116,7 +116,7 @@ if (isset($_POST['#apply']) || ($_POST['%23apply'] ?? '') === 'apply') {
         $token   = $sanitize_token($_POST["SERVER{$i}_TOKEN"] ?? '');
 
         if ($url === '' && trim((string)($_POST["SERVER{$i}_URL"] ?? '')) !== '') {
-            $errors[] = ($name !== '' ? $name : "Server {$i}") . sv_t(': the URL is not valid');
+            $errors[] = sv_t('{name}: the URL is not valid', ['name' => $name !== '' ? $name : sv_t('Server {number}', ['number' => $i])]);
         }
 
         $from = (int)($_POST["SERVER{$i}_FROM"] ?? 0);
@@ -129,7 +129,8 @@ if (isset($_POST['#apply']) || ($_POST['%23apply'] ?? '') === 'apply') {
             }
         }
 
-        if ($token === '__KEEP__') {
+        $kept = $token === '__KEEP__';
+        if ($kept) {
             $src   = $same ?: ($from ?: $i);
             $token = (($existing["SERVER{$src}_TYPE"] ?? '') === $type)
                 ? (string)($existing["SERVER{$src}_TOKEN"] ?? '')
@@ -155,6 +156,7 @@ if (isset($_POST['#apply']) || ($_POST['%23apply'] ?? '') === 'apply') {
         if ($id <= 0 || isset($used_ids[$id])) $id = ++$seq;
         $used_ids[$id] = true;
         $new_cfg["SERVER{$i}_ID"] = (string)$id;
+        if ($kept && $src && !empty($existing["SERVER{$src}_MACHINE"])) $new_cfg["SERVER{$i}_MACHINE"] = (string)$existing["SERVER{$src}_MACHINE"];
     }
     $new_cfg['SERVER_ID_SEQ'] = (string)$seq;
 
@@ -266,6 +268,7 @@ for ($i = 1; $i <= SV_MAX_SERVERS; $i++) {
             'url'               => $url,
             'has_token'         => $token !== '',
             'token_placeholder' => $token !== '' ? '__KEEP__' : '',
+            'machine'           => (string)($cfg["SERVER{$i}_MACHINE"] ?? ''),
         ];
     }
 }
@@ -289,6 +292,7 @@ $lightClass   = $sv_light ? ' sv-light' : '';
 ?>
 
 <style>.streamviewer-settings{visibility:hidden;}</style>
+<link rel="stylesheet" type="text/css" href="/plugins/streamviewer/css/colors.css<?= $asset_ver ?>">
 <link rel="stylesheet" type="text/css" href="/plugins/streamviewer/css/settings.css<?= $asset_ver ?>">
 
 <form name="streamviewer_settings" method="post" class="streamviewer-settings<?= $lightClass ?>" autocomplete="off">
@@ -498,18 +502,18 @@ $lightClass   = $sv_light ? ' sv-light' : '';
               <?php
               $badgeTheme = (string)($cfg['BADGE_THEME'] ?? 'default');
               $themes = [
-                  'default' => ['label' => 'Default', 'bg' => '#1a1a1a',                     'c' => 'rgba(255,255,255,.85)', 'br' => '1px solid rgba(255,255,255,.15)'],
-                  'blue'    => ['label' => 'Blue',    'bg' => 'rgba(21,101,192,.18)',          'c' => '#1976d2',               'br' => '1px solid rgba(21,101,192,.40)'],
-                  'lime'    => ['label' => 'Lime',    'bg' => 'rgba(175,180,43,.15)',          'c' => '#c0ca33',               'br' => '1px solid rgba(175,180,43,.35)'],
-                  'green'   => ['label' => 'Green',   'bg' => 'rgba(46,204,113,.12)',          'c' => '#2ecc71',               'br' => '1px solid rgba(46,204,113,.30)'],
-                  'purple'  => ['label' => 'Purple',  'bg' => '#1a1a2d',                      'c' => '#9b8ce8',               'br' => '1px solid #2a2644'],
-                  'unraid'  => ['label' => 'Unraid',  'bg' => 'rgba(244,125,66,.15)',          'c' => '#f47d42',               'br' => '1px solid rgba(244,125,66,.35)'],
-                  'red'     => ['label' => 'Red',     'bg' => 'rgba(231,76,60,.15)',           'c' => '#e74c3c',               'br' => '1px solid rgba(231,76,60,.35)'],
-                  'cyan'    => ['label' => 'Cyan',    'bg' => 'rgba(0,188,212,.12)',           'c' => '#00bcd4',               'br' => '1px solid rgba(0,188,212,.30)'],
-                  'pink'    => ['label' => 'Pink',    'bg' => 'rgba(233,30,99,.15)',           'c' => '#e91e63',               'br' => '1px solid rgba(233,30,99,.35)'],
-                  'gold'    => ['label' => 'Gold',    'bg' => 'rgba(255,235,59,.10)',          'c' => '#fdd835',               'br' => '1px solid rgba(255,235,59,.25)'],
-                  'teal'    => ['label' => 'Teal',    'bg' => 'rgba(0,150,136,.15)',           'c' => '#26a69a',               'br' => '1px solid rgba(0,150,136,.35)'],
-                  'mono'    => ['label' => 'Mono',    'bg' => 'rgba(255,255,255,.06)',         'c' => 'rgba(255,255,255,.45)', 'br' => '1px solid rgba(255,255,255,.12)'],
+                  'default' => ['label' => 'Default', 'bg' => '#1a1a1a',                     'c' => 'rgba(255,255,255,.85)',  'br' => '1px solid rgba(255,255,255,.15)'],
+                  'blue'    => ['label' => 'Blue',    'bg' => 'rgba(21,101,192,.18)',          'c' => 'var(--sv-text-blue)',    'br' => '1px solid rgba(21,101,192,.40)'],
+                  'lime'    => ['label' => 'Lime',    'bg' => 'rgba(175,180,43,.15)',          'c' => 'var(--sv-text-lime)',    'br' => '1px solid rgba(175,180,43,.35)'],
+                  'green'   => ['label' => 'Green',   'bg' => 'rgba(46,204,113,.12)',          'c' => 'var(--sv-text-emerald)', 'br' => '1px solid rgba(46,204,113,.30)'],
+                  'purple'  => ['label' => 'Purple',  'bg' => '#1a1a2d',                      'c' => '#9b8ce8',                'br' => '1px solid #2a2644'],
+                  'unraid'  => ['label' => 'Unraid',  'bg' => 'rgba(244,125,66,.15)',          'c' => 'var(--sv-text-orange)',  'br' => '1px solid rgba(244,125,66,.35)'],
+                  'red'     => ['label' => 'Red',     'bg' => 'rgba(231,76,60,.15)',           'c' => 'var(--sv-text-red)',     'br' => '1px solid rgba(231,76,60,.35)'],
+                  'cyan'    => ['label' => 'Cyan',    'bg' => 'rgba(0,188,212,.12)',           'c' => 'var(--sv-text-cyan)',    'br' => '1px solid rgba(0,188,212,.30)'],
+                  'pink'    => ['label' => 'Pink',    'bg' => 'rgba(233,30,99,.15)',           'c' => 'var(--sv-text-pink)',    'br' => '1px solid rgba(233,30,99,.35)'],
+                  'gold'    => ['label' => 'Gold',    'bg' => 'rgba(255,235,59,.10)',          'c' => 'var(--sv-text-gold)',    'br' => '1px solid rgba(255,235,59,.25)'],
+                  'teal'    => ['label' => 'Teal',    'bg' => 'rgba(0,150,136,.15)',           'c' => 'var(--sv-text-teal)',    'br' => '1px solid rgba(0,150,136,.35)'],
+                  'mono'    => ['label' => 'Mono',    'bg' => 'var(--sv-c-bg-hover)',          'c' => 'var(--sv-c-text-muted)', 'br' => '1px solid var(--sv-c-border-strong)'],
               ];
               ?>
               <input type="hidden" name="BADGE_THEME" value="<?= htmlspecialchars($badgeTheme) ?>">
@@ -751,7 +755,8 @@ $lightClass   = $sv_light ? ' sv-light' : '';
           <div class="sv-r">
             <div class="sv-r-label"><?= sv_e('Wipe statistics database') ?></div>
             <div class="sv-r-field">
-              <button type="button" id="sv-wipe-db-btn" class="sv-action-btn sv-action-btn--danger">
+              <button type="button" id="sv-wipe-db-btn" class="sv-action-btn sv-action-btn--danger"
+                      data-path="<?= htmlspecialchars(StreamViewerEndpoint::statsDirOrNull($cfg['STATS_DB_PATH'] ?? '') ?? '', ENT_QUOTES, 'UTF-8') ?>">
                 <i class="fa fa-trash" aria-hidden="true"></i> <?= sv_e('Wipe now') ?>
               </button>
               <span class="sv-r-desc"><?= sv_e('Permanently delete all collected history') ?></span>
@@ -795,7 +800,7 @@ $lightClass   = $sv_light ? ' sv-light' : '';
               <div class="sv-note">
                 <i class="fa fa-info-circle" aria-hidden="true"></i>
                 <span>
-                  <?= sv_e('Click the button below to sign in securely via plex.tv. A new tab will open, where you log in and authorize Stream Viewer. Your Plex servers will be discovered automatically.') ?><br>
+                  <?= sv_e('Click the button below to sign in securely via plex.tv. A small window will open, where you log in and authorize Stream Viewer. Your Plex servers will be discovered automatically.') ?><br>
                   <b><?= sv_e('No token is ever stored.') ?></b> <?= sv_e('Only the per-server access keys retrieved during discovery are saved.') ?>
                 </span>
               </div>
@@ -811,7 +816,7 @@ $lightClass   = $sv_light ? ' sv-light' : '';
 
           <div id="svPlexOauthStep2" style="display:none;margin-top:.85rem;">
             <div class="sv-oauth-waiting">
-              <i class="fa fa-spinner fa-spin" style="color:#e5a00d;font-size:1.1em;"></i>
+              <i class="fa fa-spinner fa-spin" style="color:var(--sv-text-plex);font-size:1.1em;"></i>
               <span id="svPlexOauthMsg"><?= sv_e('Waiting for you to sign in at plex.tv…') ?></span>
               <button type="button" id="svPlexCancelBtn" class="sv-cancel-btn"><?= sv_e('Cancel') ?></button>
             </div>
@@ -842,7 +847,7 @@ $lightClass   = $sv_light ? ' sv-light' : '';
       <div class="sv-card">
         <div class="sv-card-hd">
           <span style="color:#00a4dc;">⬡</span>&nbsp;<?= sv_e('Add Jellyfin Server') ?>
-          <span class="sv-pill">Manual</span>
+          <span class="sv-pill"><?= sv_e('Manual') ?></span>
         </div>
         <div class="sv-card-bd">
           <div class="sv-jf-add-fields">
@@ -898,8 +903,8 @@ $lightClass   = $sv_light ? ' sv-light' : '';
       <div class="sv-card">
         <div class="sv-card-hd">
           <span style="color:<?= htmlspecialchars((string)$formMeta['color'], ENT_QUOTES) ?>;"><?= htmlspecialchars((string)$formMeta['icon'], ENT_QUOTES) ?></span>&nbsp;<?= sv_e('Add {server} Server', ['server' => $serverLabel]) ?>
-          <?php if (!empty($formMeta['beta'])): ?><span class="sv-pill" style="margin-left:0;" title="<?= sv_e('{server} support is in beta. {server} has no stable release yet and its API can change.', ['server' => $serverLabel]) ?>">Beta</span><?php endif; ?>
-          <span class="sv-pill">Manual</span>
+          <?php if (!empty($formMeta['beta'])): ?><span class="sv-pill" style="margin-left:0;" title="<?= sv_e('{server} support is in beta. {server} has no stable release yet and its API can change.', ['server' => $serverLabel]) ?>"><?= sv_e('Beta') ?></span><?php endif; ?>
+          <span class="sv-pill"><?= sv_e('Manual') ?></span>
         </div>
         <div class="sv-card-bd">
           <div class="sv-jf-add-fields">
@@ -908,7 +913,7 @@ $lightClass   = $sv_light ? ' sv-light' : '';
               <input type="text" id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>Name" class="form-control" placeholder="<?= sv_e('e.g. Home {server}', ['server' => $serverLabel]) ?>" maxlength="64">
             </div>
             <div class="sv-server-field sv-server-field--wide">
-              <label class="sv-field-label" for="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>Url"><?= $type === 'tofa' ? sv_t('Direct Server URL') : sv_t('Server URL') ?></label>
+              <label class="sv-field-label" for="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>Url"><?= $type === 'tofa' ? sv_e('Direct Server URL') : sv_e('Server URL') ?></label>
               <input type="text" id="sv<?= htmlspecialchars($serverLabel, ENT_QUOTES) ?>Url" class="form-control" placeholder="http://192.168.1.x:<?= htmlspecialchars((string)$formMeta['port'], ENT_QUOTES) ?>">
             </div>
             <div class="sv-server-field sv-server-field--wide">
@@ -993,16 +998,6 @@ $lightClass   = $sv_light ? ' sv-light' : '';
           </div>
           <div class="sv-credits-name">Lazaros Chalkidis</div>
           <div class="sv-credits-role"><?= sv_e('Author') ?></div>
-          <div class="sv-credits-contrib">
-            <div class="sv-credits-contrib-av">
-              <img src="/plugins/streamviewer/img/jjermany.png" alt="jjermany" class="sv-credits-avatar">
-            </div>
-            <div class="sv-credits-name">
-              <a href="https://github.com/jjermany" target="_blank" rel="noopener">jjermany</a>
-            </div>
-            <div class="sv-credits-role"><?= sv_e('Contributor') ?></div>
-            <div class="sv-credits-contrib-what"><?= sv_e('Tofa and Silo') ?></div>
-          </div>
         </div>
 
         <div class="sv-credits-right">
@@ -1027,10 +1022,33 @@ $lightClass   = $sv_light ? ' sv-light' : '';
           </div>
         </div>
       </div>
+      <div class="sv-credits-contribs">
+        <div class="sv-credits-contribs-title"><?= sv_e('Contributors') ?></div>
+        <div class="sv-credits-contribs-list">
+          <div class="sv-credits-contrib">
+            <div class="sv-credits-contrib-av">
+              <img src="/plugins/streamviewer/img/jjermany.png" alt="jjermany" class="sv-credits-avatar">
+            </div>
+            <div class="sv-credits-name">
+              <a href="https://github.com/jjermany" target="_blank" rel="noopener">jjermany</a>
+            </div>
+            <div class="sv-credits-contrib-what"><?= sv_e('Tofa and Silo') ?></div>
+          </div>
+          <div class="sv-credits-contrib">
+            <div class="sv-credits-contrib-av">
+              <img src="/plugins/streamviewer/img/pompls.png" alt="PoMpls" class="sv-credits-avatar">
+            </div>
+            <div class="sv-credits-name">
+              <a href="https://github.com/PoMpls" target="_blank" rel="noopener">PoMpls</a>
+            </div>
+            <div class="sv-credits-contrib-what"><?= sv_e('Spanish translation') ?></div>
+          </div>
+        </div>
+      </div>
       <div class="sv-credits-footer">
         <div class="sv-credits-footer-info">
           <span class="sv-credits-version">v<?= htmlspecialchars($plugin_version) ?></span>
-          <span class="sv-credits-copy">Copyright &copy; 2026 Stream Viewer - Lazaros Chalkidis</span>
+          <span class="sv-credits-copy">Copyright &copy; 2026-27 Stream Viewer - Lazaros Chalkidis</span>
         </div>
         <button type="button" id="svCreditsOkBtn" class="sv-credits-ok-btn">OK</button>
       </div>
@@ -1044,7 +1062,7 @@ $lightClass   = $sv_light ? ' sv-light' : '';
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#52b54b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
         </div>
         <div class="sv-reset-title"><?= sv_e('Settings reset') ?></div>
-        <div class="sv-reset-msg"><?= sv_e('All settings have been restored to their default values. Click') ?> <span class="sv-reset-accent"><?= sv_e('Apply') ?></span> <?= sv_e('to save.') ?></div>
+        <div class="sv-reset-msg"><?= sv_h('All settings have been restored to their default values. Click {apply} to save.', ['apply' => '<span class="sv-reset-accent">' . sv_e('Apply') . '</span>']) ?></div>
       </div>
       <div class="sv-reset-footer">
         <button type="button" id="svResetOkBtn" class="sv-reset-ok-btn">OK</button>
@@ -1054,7 +1072,7 @@ $lightClass   = $sv_light ? ' sv-light' : '';
 
 </form>
 
-<?= sv_i18n_script() ?>
+<?= sv_i18n_script($asset_ver) ?>
 <script>
 window.svToken    = <?= json_encode(StreamViewerEndpoint::generateNonce()) ?>;
 window.svServers  = <?= json_encode($servers_data, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?>;
@@ -1077,8 +1095,10 @@ var cards = [];
 
 function showWarn(opts) {
 
-    var overlay = document.createElement('div');
+    var prevFocus = document.activeElement;
+    var overlay   = document.createElement('div');
     overlay.className = 'sv-warn-modal';
+    overlay.classList.toggle('sv-light', document.querySelector('.streamviewer-settings').classList.contains('sv-light'));
     overlay.innerHTML =
         '<div class="sv-warn-modal__box" role="dialog" aria-modal="true">' +
           '<div class="sv-warn-modal__head">' +
@@ -1087,18 +1107,19 @@ function showWarn(opts) {
           '</div>' +
           '<div class="sv-warn-modal__msg"></div>' +
           '<div class="sv-warn-modal__actions">' +
-            ("<button type=\"button\" class=\"sv-warn-modal__btn sv-warn-modal__btn--cancel\">" + SVI18n.e("Cancel") + "</button>") +
+            '<button type="button" class="sv-warn-modal__btn sv-warn-modal__btn--cancel">' + SVI18n.e('Cancel') + '</button>' +
             '<button type="button" class="sv-warn-modal__btn sv-warn-modal__btn--confirm"></button>' +
           '</div>' +
         '</div>';
-    overlay.querySelector('.sv-warn-modal__title').textContent = opts.title || SVI18n.t("Are you sure?");
+    overlay.querySelector('.sv-warn-modal__title').textContent = opts.title || SVI18n.t('Are you sure?');
     overlay.querySelector('.sv-warn-modal__msg').innerHTML = opts.msg || '';
-    overlay.querySelector('.sv-warn-modal__btn--confirm').textContent = opts.confirmText || SVI18n.t("Confirm");
+    overlay.querySelector('.sv-warn-modal__btn--confirm').textContent = opts.confirmText || SVI18n.t('Confirm');
     if (opts.hideCancel) overlay.querySelector('.sv-warn-modal__btn--cancel').style.display = 'none';
 
     function close() {
         if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
         document.removeEventListener('keydown', onKey);
+        if (prevFocus) prevFocus.focus();
     }
     function onKey(e) {
         if (e.key === 'Escape') { close(); if (opts.onCancel) opts.onCancel(); }
@@ -1116,6 +1137,7 @@ function showWarn(opts) {
     });
     document.addEventListener('keydown', onKey);
     document.body.appendChild(overlay);
+    overlay.querySelector('.sv-warn-modal__btn--' + (opts.hideCancel ? 'confirm' : 'cancel')).focus();
 }
 
 function showNotice(title, text) {
@@ -1131,14 +1153,17 @@ function markDirty() {
 }
 
 var _plexPollTimer  = null;
+var _plexPinRequest = null;
 var _plexAuthWindow = null;
+var _plexAuthUrl    = '';
+var _plexFound      = [];
 var _plexPinId      = null;
 var _plexPollCount  = 0;
 var PLEX_POLL_MAX   = 120;
 var PLEX_POLL_MS    = 2000;
 var SV_API          = '/plugins/streamviewer/include/streamviewer_api.php';
 
-var PLEX_BTN_LABEL  = ("<svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"currentColor\" aria-hidden=\"true\" style=\"vertical-align:middle;margin-right:.4rem;\"><path d=\"M11.69 3 5 12l6.69 9h1.55l-6.69-9 6.69-9zM17.31 3h-1.55l-6.69 9 6.69 9h1.55l-6.69-9z\"/></svg>" + SVI18n.e("Connect with Plex"));
+var PLEX_BTN_LABEL  = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align:middle;margin-right:.4rem;"><path d="M11.69 3 5 12l6.69 9h1.55l-6.69-9 6.69-9zM17.31 3h-1.55l-6.69 9 6.69 9h1.55l-6.69-9z"/></svg>' + SVI18n.e('Connect with Plex');
 
 function plexResetBtn() {
     var btn = document.getElementById('svPlexSignInBtn');
@@ -1158,11 +1183,11 @@ function startPlexOauth() {
     var resEl = document.getElementById('svDiscoveryResults');
 
     btn.disabled = true;
-    btn.innerHTML = ("<i class=\"fa fa-spinner fa-spin\"></i> " + SVI18n.e("Connecting…"));
+    btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> ' + SVI18n.e('Connecting…');
     errEl.style.display = 'none';
     if (resEl) resEl.style.display = 'none';
 
-    $.ajax({
+    _plexPinRequest = $.ajax({
         url:      SV_API,
         method:   'GET',
         data:     { action: 'plex_create_pin', forward_url: window.location.href.split('#')[0], _svt: window.svToken || '' },
@@ -1172,70 +1197,65 @@ function startPlexOauth() {
         success: function(data) {
             if (!data.ok) {
                 plexResetBtn();
-                showDiscoveryError(data.error || SVI18n.t("Could not create PIN"));
+                showDiscoveryError(data.error || SVI18n.t('Could not create PIN'));
                 return;
             }
 
             _plexPinId     = data.pin_id;
             _plexPollCount = 0;
+            _plexAuthUrl   = data.auth_url;
 
-            _plexAuthWindow = window.open(
-                data.auth_url, 'plex_auth',
-                'width=800,height=700,left=' + Math.round((screen.width  - 800) / 2)
-                + ',top=' + Math.round((screen.height - 700) / 2)
-            );
-
+            openPlexWindow();
             plexShowStep(2);
-            setOauthMsg(SVI18n.t("Waiting for you to sign in at plex.tv…"));
             _plexPollTimer = setInterval(pollPlexPin, PLEX_POLL_MS);
         },
-        error: function(xhr) {
+        error: function(xhr, status) {
+            if (status === 'abort') return;
             plexResetBtn();
-            var msg = (xhr.responseJSON && xhr.responseJSON.error) ? xhr.responseJSON.error : SVI18n.t("Could not reach plex.tv");
-            showDiscoveryError(msg);
+            var res = xhr.responseJSON || {};
+            showDiscoveryError(SVI18n.t(res.error || 'Could not reach plex.tv', { reason: SVI18n.t(res.reason), code: res.code }));
         },
     });
 }
 
+function openPlexWindow() {
+    _plexAuthWindow = window.open(
+        _plexAuthUrl, 'plex_auth',
+        'width=800,height=700,left=' + Math.round((screen.width  - 800) / 2)
+        + ',top=' + Math.round((screen.height - 700) / 2)
+    );
+    setOauthMsg(_plexAuthWindow
+        ? SVI18n.e('Waiting for you to sign in at plex.tv…')
+        : SVI18n.h('The browser blocked the sign-in window. {link}Open it{end}', { link: '<a class="sv-support-link" target="plex_auth" href="' + escHtml(_plexAuthUrl) + '">', end: '</a>' }));
+}
+
 function pollPlexPin() {
+    var pin = _plexPinId;
     _plexPollCount++;
 
     if (_plexPollCount > PLEX_POLL_MAX) {
         cancelPlexOauth();
-        showDiscoveryError(SVI18n.t("Sign-in timed out. Please try again."));
+        showDiscoveryError(SVI18n.t('Sign-in timed out. Please try again.'));
         return;
     }
 
     var remaining = Math.ceil((PLEX_POLL_MAX - _plexPollCount) * PLEX_POLL_MS / 1000);
-    setOauthMsg(SVI18n.t("Waiting for plex.tv sign-in… (") + remaining + SVI18n.t("s remaining)"));
+    if (_plexAuthWindow) setOauthMsg(SVI18n.e('Waiting for plex.tv sign-in… ({seconds}s remaining)', { seconds: remaining }));
 
     $.ajax({
         url:      SV_API,
         method:   'GET',
-        data:     { action: 'plex_poll_pin', pin_id: _plexPinId, _svt: window.svToken || '' },
+        data:     { action: 'plex_poll_pin', pin_id: pin, _svt: window.svToken || '' },
         headers:  { 'X-Requested-With': 'XMLHttpRequest' },
         timeout:  8000,
         dataType: 'json',
         success: function(data) {
-            if (!data.ok) {
+            if (pin !== _plexPinId || !data.ok || !data.ready) return;
 
-                return;
-            }
-
-            if (!data.ready) {
-
-                return;
-            }
-
-            clearInterval(_plexPollTimer);
-            _plexPollTimer = null;
-            if (_plexAuthWindow) { try { _plexAuthWindow.close(); } catch(_) {} _plexAuthWindow = null; }
-
-            plexShowStep(1);
-            plexResetBtn();
+            cancelPlexOauth();
 
             if (!data.servers || data.servers.length === 0) {
-                showDiscoveryError(SVI18n.t("No Plex Media Servers found on this account."));
+                showDiscoveryError(SVI18n.t('No Plex Media Servers found on this account.'));
                 return;
             }
 
@@ -1248,6 +1268,8 @@ function pollPlexPin() {
 }
 
 function cancelPlexOauth() {
+    if (_plexPinRequest) _plexPinRequest.abort();
+    _plexPinId = null;
     if (_plexPollTimer)  { clearInterval(_plexPollTimer); _plexPollTimer = null; }
     if (_plexAuthWindow) { try { _plexAuthWindow.close(); } catch(_) {} _plexAuthWindow = null; }
     plexShowStep(1);
@@ -1270,39 +1292,43 @@ function classifyConnection(conn, hasLocalContainer) {
     hasLocalContainer = !!hasLocalContainer;
     if (conn.container_detected) {
         return {
-            label:    (SVI18n.t("Local Container:") + " ") + conn.address + ':' + conn.port + (" " + SVI18n.t("(recommended)")),
+            label:    SVI18n.t('Local Container: {address} (recommended)', { address: conn.address + ':' + conn.port }),
             priority: 0,
             tag:      'local-container',
-            help:     SVI18n.t("Direct LAN path to your Plex container on this Unraid. Fastest and most reliable for typical setups.")
+            help:     SVI18n.t('Direct LAN path to your Plex container on this Unraid. Fastest and most reliable for typical setups.')
         };
     }
     if (!conn.relay && conn.local) {
         return {
-            label:    'Local: ' + conn.address + ':' + conn.port + ' (plex.direct)' + (hasLocalContainer ? '' : (" " + SVI18n.t("(recommended)"))),
+            label:    hasLocalContainer
+                ? SVI18n.t('Local: {address} (plex.direct)', { address: conn.address + ':' + conn.port })
+                : SVI18n.t('Local: {address} (plex.direct) (recommended)', { address: conn.address + ':' + conn.port }),
             priority: 1,
             tag:      'local',
             help:     hasLocalContainer
-                ? SVI18n.t("Alternative local path that routes through Plex DNS. Works if the address above is correct, but may go stale if your Plex container moves.")
-                : SVI18n.t("Direct LAN path to this Plex server via plex.direct. Fastest and most reliable when Stream Viewer and Plex are on the same network.")
+                ? SVI18n.t('Alternative local path that routes through Plex DNS. Works if the address above is correct, but may go stale if your Plex container moves.')
+                : SVI18n.t('Direct LAN path to this Plex server via plex.direct. Fastest and most reliable when Stream Viewer and Plex are on the same network.')
         };
     }
     if (!conn.local && !conn.relay) {
         return {
-            label:    (SVI18n.t("Remote:") + " ") + conn.address + ':' + conn.port + (hasLocalContainer ? (" " + SVI18n.t("(not optimal here)")) : (" " + SVI18n.t("(use only if Plex is off-LAN)"))),
+            label:    hasLocalContainer
+                ? SVI18n.t('Remote: {address} (not optimal here)', { address: conn.address + ':' + conn.port })
+                : SVI18n.t('Remote: {address} (use only if Plex is off-LAN)', { address: conn.address + ':' + conn.port }),
             priority: 2,
             tag:      'remote',
             help:     hasLocalContainer
-                ? SVI18n.t("Routes through your router back to the same Unraid. Subject to NAT loopback failures under load. Pick only if you specifically need it.")
-                : SVI18n.t("Routes through the public IP and port-forward. Slower than a direct LAN connection and depends on the port forward staying open. Pick only if Plex is actually on a different network.")
+                ? SVI18n.t('Routes through your router back to the same Unraid. Subject to NAT loopback failures under load. Pick only if you specifically need it.')
+                : SVI18n.t('Routes through the public IP and port-forward. Slower than a direct LAN connection and depends on the port forward staying open. Pick only if Plex is actually on a different network.')
         };
     }
     return {
-        label:    SVI18n.t("Relay (via plex.tv)") + (hasLocalContainer ? (" " + SVI18n.t("(slow fallback)")) : (" " + SVI18n.t("(fallback)"))),
+        label:    hasLocalContainer ? SVI18n.t('Relay (via plex.tv) (slow fallback)') : SVI18n.t('Relay (via plex.tv) (fallback)'),
         priority: 3,
         tag:      'relay',
         help:     hasLocalContainer
-            ? SVI18n.t("Tunnels through plex.tv servers. Slowest option. Use only if the local connection above does not work.")
-            : SVI18n.t("Tunnels through plex.tv servers. Use only if direct local or remote connections do not work.")
+            ? SVI18n.t('Tunnels through plex.tv servers. Slowest option. Use only if the local connection above does not work.')
+            : SVI18n.t('Tunnels through plex.tv servers. Use only if direct local or remote connections do not work.')
     };
 }
 
@@ -1313,17 +1339,20 @@ function renderDiscoveryResults(servers) {
     if (!resultsEl || !listEl) return;
 
     headerEl.innerHTML = '<div class="sv-discovery-found">'
-        + '<i class="fa fa-check-circle" style="color:#52b54b;"></i> '
-        + (SVI18n.e("Found") + " <strong>") + servers.length + ("</strong> " + SVI18n.e("server")) + (servers.length !== 1 ? 's' : '')
+        + '<i class="fa fa-check-circle" style="color:var(--sv-text-green);"></i> '
+        + (servers.length === 1
+            ? SVI18n.h('Found {count} server', { count: '<strong>1</strong>' })
+            : SVI18n.h('Found {count} servers', { count: '<strong>' + servers.length + '</strong>' }))
         + '</div>';
 
+    _plexFound = servers;
     listEl.innerHTML = servers.map(function(srv, idx) {
         return buildDiscoveryCard(srv, idx);
     }).join('');
 
     listEl.querySelectorAll('.sv-disc-add-btn').forEach(function(btn) {
         btn.addEventListener('click', function() {
-            addDiscoveredServer(btn, servers);
+            addDiscoveredServer(btn);
         });
     });
 
@@ -1340,12 +1369,32 @@ function renderDiscoveryResults(servers) {
     resultsEl.style.display = '';
 }
 
+function isPlexAdded(srv) {
+    return cards.some(function(c) {
+        if (c.removed || c.data.type !== 'plex') return false;
+        if (c.data.machine) return c.data.machine === srv.machine_id;
+        return srv.connections.some(function(conn) { return normUrl(conn.uri) === normUrl(c.data.url); });
+    });
+}
+
+function syncDiscoveryList() {
+    document.querySelectorAll('.sv-disc-add-btn').forEach(function(btn) {
+        var added = isPlexAdded(_plexFound[btn.dataset.srvIdx]);
+        if (btn.disabled === added) return;
+        btn.disabled  = added;
+        btn.innerHTML = added
+            ? '<i class="fa fa-check"></i> ' + SVI18n.e('Added')
+            : '<i class="fa fa-plus"></i> ' + SVI18n.e('Add');
+        btn.closest('.sv-disc-card').querySelector('.sv-disc-already').hidden = !added;
+    });
+}
+
 function buildDiscoveryCard(srv, idx) {
     var connections = (srv.connections || []).filter(function(c) { return c.uri; });
     if (connections.length === 0) {
         return '<div class="sv-disc-card sv-disc-card--unavailable">'
             + '<span class="sv-disc-name">' + escHtml(srv.name) + '</span>'
-            + ("<span class=\"sv-disc-unavail\">" + SVI18n.e("No connections available") + "</span>")
+            + '<span class="sv-disc-unavail">' + SVI18n.e('No connections available') + '</span>'
             + '</div>';
     }
 
@@ -1364,15 +1413,13 @@ function buildDiscoveryCard(srv, idx) {
 
     var firstHelp = classifyConnection(sorted[0], hasLocalContainer).help;
 
-    var isOwned  = srv.owned ? '' : (" <span class=\"sv-disc-shared\">" + SVI18n.e("(shared)") + "</span>");
-    var alreadyAdded = cards.some(function(c) {
-        return !c.removed && c.data.name === srv.name && c.data.type === 'plex';
-    });
+    var isOwned  = srv.owned ? '' : ' <span class="sv-disc-shared">' + SVI18n.e('(shared)') + '</span>';
+    var alreadyAdded = isPlexAdded(srv);
 
     return '<div class="sv-disc-card" data-srv-idx="' + idx + '">'
         + '<div class="sv-disc-card-top">'
         +   '<span class="sv-disc-name">' + escHtml(srv.name) + isOwned + '</span>'
-        +   (alreadyAdded ? ("<span class=\"sv-disc-already\">" + SVI18n.e("✓ added") + "</span>") : '')
+        +   '<span class="sv-disc-already"' + (alreadyAdded ? '' : ' hidden') + '>' + SVI18n.e('✓ added') + '</span>'
         + '</div>'
         + '<select class="form-control sv-disc-conn-select" data-srv-idx="' + idx + '" data-srv-token="' + escHtml(srv.accessToken || '') + '" data-srv-name="' + escHtml(srv.name) + '">'
         +   options
@@ -1381,53 +1428,41 @@ function buildDiscoveryCard(srv, idx) {
         + '<div class="sv-disc-add-row">'
         +   '<button type="button" class="sv-disc-add-btn sv-add-btn" data-srv-idx="' + idx + '"'
         +     (alreadyAdded ? ' disabled' : '') + '>'
-        +     ("<i class=\"fa fa-plus\"></i> " + SVI18n.e("Add"))
+        +     '<i class="fa fa-plus"></i> ' + SVI18n.e('Add')
         +   '</button>'
         + '</div>'
         + '</div>';
 }
 
-function addDiscoveredServer(btn, servers) {
+function addDiscoveredServer(btn) {
     var idx   = parseInt(btn.dataset.srvIdx, 10);
-    var srv   = servers[idx];
+    var srv   = _plexFound[idx];
     if (!srv) return;
 
     var select = document.querySelector('.sv-disc-conn-select[data-srv-idx="' + idx + '"]');
     var url    = select ? select.value : '';
 
-    if (!url) { showNotice(SVI18n.t("Add server"), SVI18n.t("No connection URL selected.")); return; }
+    if (!url) { showNotice(SVI18n.t('Add server'), SVI18n.t('No connection URL selected.')); return; }
 
     var active = cards.filter(function(c) { return !c.removed; });
     if (active.length >= window.svMaxServers) {
-        showNotice(SVI18n.t("Add server"), (SVI18n.t("Maximum") + " ") + window.svMaxServers + (" " + SVI18n.t("servers reached. Remove one first.")));
+        showNotice(SVI18n.t('Add server'), SVI18n.t('Maximum {count} servers reached. Remove one first.', { count: window.svMaxServers }));
         return;
     }
 
     var clash = addCard({
         type:              'plex',
-        name:              srv.name || SVI18n.t("Plex Server"),
+        name:              srv.name || SVI18n.t('Plex Server'),
         url:               url,
         enabled:           true,
         has_token:         !!(srv.accessToken),
 
         token_placeholder: srv.accessToken || '',
+        machine:           srv.machine_id || '',
     });
     if (clash) {
-        showNotice(SVI18n.t("Add server"), SVI18n.t("That URL is already configured as \"") + (clash.data.name || SVI18n.t("a server")) + '".');
+        showNotice(SVI18n.t('Add server'), SVI18n.t('That URL is already configured as "{name}".', { name: clash.data.name || SVI18n.t('a server') }));
         return;
-    }
-
-    btn.disabled = true;
-    btn.innerHTML = ("<i class=\"fa fa-check\"></i> " + SVI18n.e("Added"));
-    var already = btn.closest('.sv-disc-card');
-    if (already && !already.querySelector('.sv-disc-already')) {
-        var top = already.querySelector('.sv-disc-card-top');
-        if (top) {
-            var span = document.createElement('span');
-            span.className = 'sv-disc-already';
-            span.textContent = SVI18n.t("✓ added");
-            top.appendChild(span);
-        }
     }
 
     markDirty();
@@ -1466,13 +1501,13 @@ function renderLocalMismatchBanner(banner, mismatches) {
             +   '<div class="sv-mismatch-banner__info">'
             +     '<div class="sv-mismatch-banner__name">' + escHtml(m.name) + '</div>'
             +     '<div class="sv-mismatch-banner__urls">'
-            +       (SVI18n.e("Current:") + " <code>") + escHtml(m.current_url) + '</code><br>'
-            +       (SVI18n.e("Suggested:") + " <code>") + escHtml(m.suggested_url) + '</code>'
+            +       SVI18n.e('Current:') + ' <code>' + escHtml(m.current_url) + '</code><br>'
+            +       SVI18n.e('Suggested:') + ' <code>' + escHtml(m.suggested_url) + '</code>'
             +     '</div>'
             +   '</div>'
             +   '<button type="button" class="sv-mismatch-banner__btn" '
             +           'data-mismatch-index="' + m.index + '">'
-            +     SVI18n.t("Switch to local")
+            +     SVI18n.e('Switch to local')
             +   '</button>'
             + '</div>';
     }).join('');
@@ -1480,13 +1515,10 @@ function renderLocalMismatchBanner(banner, mismatches) {
     banner.innerHTML = ''
         + '<div class="sv-mismatch-banner__hd">'
         +   '<i class="fa fa-exclamation-triangle"></i> '
-        +   SVI18n.t("Local Plex container detected")
+        +   SVI18n.e('Local Plex container detected')
         + '</div>'
         + '<div class="sv-mismatch-banner__body">'
-        +   (SVI18n.t("A Plex container is running on this Unraid host, but Stream Viewer is reaching") + " ")
-        +   (SVI18n.t("it via a non-local URL. This can cause reliability issues") + " ")
-        +   (SVI18n.t("(NAT loopback drops, slower polls, unnecessary WAN traffic). Switch to the") + " ")
-        +   SVI18n.t("local connection for a direct LAN path.")
+        +   SVI18n.e('A Plex container is running on this Unraid host, but Stream Viewer is reaching it via a non-local URL. This can cause reliability issues (NAT loopback drops, slower polls, unnecessary WAN traffic). Switch to the local connection for a direct LAN path.')
         + '</div>'
         + rows;
 
@@ -1500,7 +1532,7 @@ function renderLocalMismatchBanner(banner, mismatches) {
 
 function applyLocalUrl(index, btn) {
     if (!index || index < 1) return;
-    if (btn) { btn.disabled = true; btn.textContent = SVI18n.t("Switching…"); }
+    if (btn) { btn.disabled = true; btn.textContent = SVI18n.t('Switching…'); }
 
     $.ajax({
         type:     'POST',
@@ -1511,16 +1543,18 @@ function applyLocalUrl(index, btn) {
         timeout:  8000,
         success: function(data) {
             if (data && data.ok) {
-
+                var card = cards.find(function(c) { return c.data.from === index; });
+                var url  = card && document.querySelector('.sv-server-card[data-card-index="' + card.cardIndex + '"] .sv-srv-url');
+                if (url) url.value = data.new_url;
                 checkLocalPlexMismatch();
             } else {
-                if (btn) { btn.disabled = false; btn.textContent = SVI18n.t("Switch to local"); }
-                showNotice(SVI18n.t("Switch to local"), (data && data.error) ? String(data.error) : SVI18n.t("Failed to apply local URL."));
+                if (btn) { btn.disabled = false; btn.textContent = SVI18n.t('Switch to local'); }
+                showNotice(SVI18n.t('Switch to local'), (data && data.error) ? String(data.error) : SVI18n.t('Failed to apply local URL.'));
             }
         },
         error: function() {
-            if (btn) { btn.disabled = false; btn.textContent = SVI18n.t("Switch to local"); }
-            showNotice(SVI18n.t("Switch to local"), SVI18n.t("Failed to apply local URL. Please try again."));
+            if (btn) { btn.disabled = false; btn.textContent = SVI18n.t('Switch to local'); }
+            showNotice(SVI18n.t('Switch to local'), SVI18n.t('Failed to apply local URL. Please try again.'));
         },
     });
 }
@@ -1531,13 +1565,13 @@ function addJellyfinServer() {
     var url   = $.trim((document.getElementById('svJfUrl')   || {}).value || '');
     var token = $.trim((document.getElementById('svJfToken') || {}).value || '');
 
-    if (!url)   { showNotice(SVI18n.t("Add server"), SVI18n.t("Please enter the server URL."));  return; }
-    if (!token) { showNotice(SVI18n.t("Add server"), SVI18n.t("Please enter the API key."));     return; }
-    if (!name)  name = SVI18n.t("Jellyfin Server");
+    if (!url)   { showNotice(SVI18n.t('Add server'), SVI18n.t('Please enter the server URL.'));  return; }
+    if (!token) { showNotice(SVI18n.t('Add server'), SVI18n.t('Please enter the API key.'));     return; }
+    if (!name)  name = SVI18n.t('Jellyfin Server');
 
     var active = cards.filter(function(c) { return !c.removed; });
     if (active.length >= window.svMaxServers) {
-        showNotice(SVI18n.t("Add server"), (SVI18n.t("Maximum") + " ") + window.svMaxServers + (" " + SVI18n.t("servers reached.")));
+        showNotice(SVI18n.t('Add server'), SVI18n.t('Maximum {count} servers reached.', { count: window.svMaxServers }));
         return;
     }
 
@@ -1551,7 +1585,7 @@ function addJellyfinServer() {
     });
     if (clash) {
         showResult(document.getElementById('svJfTestResult'), false,
-                   SVI18n.t("That URL is already configured as \"") + (clash.data.name || SVI18n.t("a server")) + '".');
+                   SVI18n.t('That URL is already configured as "{name}".', { name: clash.data.name || SVI18n.t('a server') }));
         return;
     }
 
@@ -1575,12 +1609,12 @@ function testJellyfinServer() {
     if (res) res.style.display = 'none';
 
     if (!url || !token) {
-        setTimeout(function() { showResult(res, false, SVI18n.t("Fill in URL and API Key first.")); }, 60);
+        setTimeout(function() { showResult(res, false, SVI18n.t('Fill in URL and API Key first.')); }, 60);
         return;
     }
 
     btn.disabled = true;
-    btn.innerHTML = ("<i class=\"fa fa-spinner fa-spin\"></i> " + SVI18n.e("Testing…"));
+    btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> ' + SVI18n.e('Testing…');
 
     $.ajax({
         url:      '/plugins/streamviewer/include/streamviewer_api.php',
@@ -1598,18 +1632,18 @@ function testJellyfinServer() {
         success: function(data) {
             if (data.ok) {
                 var ver = data.version ? ' (v' + data.version + ')' : '';
-                showResult(res, true, (SVI18n.t("Connected to") + " ") + (data.server || type) + ver);
+                showResult(res, true, SVI18n.t('Connected to {server}', { server: (data.server || type) + ver }));
             } else {
-                showResult(res, false, data.error || SVI18n.t("Connection failed"));
+                showResult(res, false, data.error || SVI18n.t('Connection failed'));
             }
         },
         error: function(xhr) {
-            var msg = (xhr.responseJSON && xhr.responseJSON.error) ? xhr.responseJSON.error : SVI18n.t("Request failed");
+            var msg = (xhr.responseJSON && xhr.responseJSON.error) ? xhr.responseJSON.error : SVI18n.t('Request failed');
             showResult(res, false, msg);
         },
         complete: function() {
             btn.disabled = false;
-            btn.innerHTML = ("<i class=\"fa fa-plug\"></i> " + SVI18n.e("Test Connection"));
+            btn.innerHTML = '<i class="fa fa-plug"></i> ' + SVI18n.e('Test Connection');
         },
     });
 }
@@ -1633,6 +1667,18 @@ function normUrl(u) {
     return String(u || '').trim().replace(/\/+$/, '').toLowerCase();
 }
 
+function readCards() {
+    document.querySelectorAll('.sv-server-card').forEach(function(cardEl) {
+        var ci    = parseInt(cardEl.dataset.cardIndex, 10);
+        var entry = cards.find(function(c) { return c.cardIndex === ci; });
+        if (!entry) return;
+        entry.data.enabled           = cardEl.querySelector('.sv-srv-enabled').checked;
+        entry.data.name              = cardEl.querySelector('.sv-srv-name').value  || entry.data.name;
+        entry.data.url               = cardEl.querySelector('.sv-srv-url').value   || entry.data.url;
+        entry.data.token_placeholder = cardEl.querySelector('.sv-srv-token').value || entry.data.token_placeholder;
+    });
+}
+
 function findCardByUrl(url) {
     var n = normUrl(url);
     if (!n) return null;
@@ -1640,6 +1686,7 @@ function findCardByUrl(url) {
 }
 
 function addCard(data) {
+    readCards();
     var clash = findCardByUrl(data.url);
     if (clash) { openAccordion(clash.data.type); return clash; }
 
@@ -1660,42 +1707,41 @@ function buildServerCard(data, cardIndex) {
     var typeMeta = SV_TYPES[type] || { label: type, color: '#fff' };
     var enabledClass = enabled ? ' sv-server-card--enabled' : '';
 
-    var urlReadonly    = type === 'plex' ? (" readonly title=\"" + SVI18n.e("Discovered via plex.tv") + "\"") : '';
-    var tokenReadonly  = type === 'plex' ? (" readonly title=\"" + SVI18n.e("Server token from plex.tv discovery") + "\"") : '';
+    var urlReadonly    = type === 'plex' ? ' readonly title="' + SVI18n.e('Discovered via plex.tv') + '"' : '';
+    var tokenReadonly  = type === 'plex' ? ' readonly title="' + SVI18n.e('Server token from plex.tv discovery') + '"' : '';
     var tokenPlaceholder = type === 'plex'
-        ? (hasToken ? SVI18n.t("Server token stored (from plex.tv discovery)") : '')
-        : (hasToken ? SVI18n.t("Token saved - type to replace") : SVI18n.t("Paste your API key here"));
+        ? (hasToken ? SVI18n.t('Server token stored (from plex.tv discovery)') : '')
+        : (hasToken ? SVI18n.t('Token saved - type to replace') : SVI18n.t('Paste your API key here'));
 
     return '<div class="sv-server-card' + enabledClass + '" data-card-index="' + cardIndex + '">'
         + '<div class="sv-server-card-hd">'
         +   '<label class="sv-server-toggle">'
         +     '<input type="checkbox" class="sv-srv-enabled"' + (enabled ? ' checked' : '') + '>'
-        +     '<span class="sv-server-badge-type" style="background:' + typeMeta.color + '22;color:' + typeMeta.color + ';border:1px solid ' + typeMeta.color + '44;font-size:.72em;font-weight:700;padding:.1em .45em;border-radius:3px;margin-right:.4rem;">' + escHtml(typeMeta.label) + '</span>'
-        +     '<span class="sv-server-toggle-label">' + escHtml(name || SVI18n.t("New Server")) + '</span>'
+        +     '<span class="sv-server-badge-type" style="background:' + typeMeta.color + '22;color:var(--sv-text-' + escHtml(type) + ');border:1px solid ' + typeMeta.color + '44;font-size:.72em;font-weight:700;padding:.1em .45em;border-radius:3px;margin-right:.4rem;">' + escHtml(typeMeta.label) + '</span>'
+        +     '<span class="sv-server-toggle-label">' + escHtml(name || SVI18n.t('New Server')) + '</span>'
         +   '</label>'
         +   '<div class="sv-server-card-actions">'
-        +     ("<button type=\"button\" class=\"sv-remove-btn\" title=\"" + SVI18n.e("Remove server") + "\">" + SVI18n.e("Remove") + "</button>")
+        +     '<button type="button" class="sv-remove-btn" title="' + SVI18n.e('Remove server') + '">' + SVI18n.e('Remove') + '</button>'
         +   '</div>'
         + '</div>'
         + '<div class="sv-server-card-bd">'
         +   '<div class="sv-server-fields">'
         +     '<div class="sv-server-field">'
-        +       ("<label class=\"sv-field-label\">" + SVI18n.e("Type") + "</label>")
-        +       '<input type="text" class="form-control sv-srv-type-display" value="' + escHtml(typeMeta.label) + '" readonly style="opacity:.6;cursor:default;">'
-        +       '<input type="hidden" class="sv-srv-type" value="' + escHtml(type) + '">'
+        +       '<label class="sv-field-label">' + SVI18n.e('Type') + '</label>'
+        +       '<input type="text" class="form-control sv-srv-type-display" value="' + escHtml(typeMeta.label) + '" readonly style="opacity:.7;cursor:default;">'
         +     '</div>'
         +     '<div class="sv-server-field">'
-        +       ("<label class=\"sv-field-label\">" + SVI18n.e("Display Name") + "</label>")
+        +       '<label class="sv-field-label">' + SVI18n.e('Display Name') + '</label>'
         +       '<input type="text" class="form-control sv-srv-name" maxlength="64" value="' + escHtml(name) + '">'
         +     '</div>'
         +     '<div class="sv-server-field sv-server-field--wide">'
-        +       ("<label class=\"sv-field-label\">" + SVI18n.e("Server URL"))
-        +         (type === 'plex' ? (" <span class=\"sv-token-saved\" style=\"color:#e5a00d;\">" + SVI18n.e("plex.tv discovery") + "</span>") : '') + '</label>'
+        +       '<label class="sv-field-label">' + SVI18n.e('Server URL')
+        +         (type === 'plex' ? ' <span class="sv-token-saved" style="color:var(--sv-text-plex);">' + SVI18n.e('plex.tv discovery') + '</span>' : '') + '</label>'
         +       '<input type="text" class="form-control sv-srv-url" value="' + escHtml(url) + '"' + urlReadonly + '>'
         +     '</div>'
         +     '<div class="sv-server-field sv-server-field--wide">'
-        +       ("<label class=\"sv-field-label\">" + SVI18n.e("Token / API Key"))
-        +         (hasToken ? (" <span class=\"sv-token-saved\">" + SVI18n.e("✓ saved") + "</span>") : '') + '</label>'
+        +       '<label class="sv-field-label">' + SVI18n.e('Token / API Key')
+        +         (hasToken ? ' <span class="sv-token-saved">' + SVI18n.e('✓ saved') + '</span>' : '') + '</label>'
         +       '<input type="text" class="form-control sv-srv-token sv-masked-input"'
         +         ' placeholder="' + escHtml(tokenPlaceholder) + '"'
         +         ' value="' + escHtml(tokenPh) + '"'
@@ -1707,12 +1753,14 @@ function buildServerCard(data, cardIndex) {
 }
 
 function renderAllCards() {
+    readCards();
     renderListForType('plex',     'svPlexServerList',  'svPlexCountPill');
     renderListForType('jellyfin', 'svJfServerList',    'svJfCountPill');
     renderListForType('emby',     'svEmbyServerList',  'svEmbyCountPill');
     renderListForType('tofa',     'svTofaServerList',  'svTofaCountPill');
     renderListForType('silo',     'svSiloServerList',  'svSiloCountPill');
     updateCountPill();
+    syncDiscoveryList();
 }
 
 function renderListForType(type, listId, pillId) {
@@ -1720,12 +1768,12 @@ function renderListForType(type, listId, pillId) {
     if (!list) return;
     var active = cards.filter(function(c) { return !c.removed && c.data.type === type; });
     if (active.length === 0) {
-        list.innerHTML = '<div class="sv-no-servers">' + SVI18n.e("No {server} servers configured yet.", { server: type }) + '</div>';
+        list.innerHTML = '<div class="sv-no-servers">' + SVI18n.e('No {server} servers configured yet.', { server: type }) + '</div>';
     } else {
         list.innerHTML = active.map(function(c) { return buildServerCard(c.data, c.cardIndex); }).join('');
     }
     var pill = document.getElementById(pillId);
-    if (pill) pill.textContent = (SVI18n.t("Servers") + " ") + active.length;
+    if (pill) pill.textContent = SVI18n.t('Servers') + ' ' + active.length;
     bindCardEventsIn(list);
 }
 
@@ -1740,7 +1788,7 @@ function bindCardEventsIn(list) {
     list.querySelectorAll('.sv-srv-name').forEach(function(inp) {
         inp.addEventListener('input', function() {
             var label = this.closest('.sv-server-card').querySelector('.sv-server-toggle-label');
-            if (label) label.textContent = this.value || SVI18n.t("New Server");
+            if (label) label.textContent = this.value || SVI18n.t('New Server');
             markDirty();
         });
     });
@@ -1766,17 +1814,8 @@ function showResult(el, ok, msg) {
     msg = msg || '';
 
     var networkHint = '';
-    if (!ok) {
-        var lower = msg.toLowerCase();
-        if (lower.indexOf('no route to host') !== -1
-            || lower.indexOf('could not connect') !== -1
-            || lower.indexOf('failed to connect') !== -1
-            || lower.indexOf('connection refused') !== -1
-            || lower.indexOf('timed out') !== -1) {
-            networkHint = ("\n" + SVI18n.t("If your media server uses a custom Docker network (ipvlan/macvlan),") + " ")
-                + (SVI18n.t("you need to enable: Settings → Docker → Host access to custom networks.") + " ")
-                + SVI18n.t("(Stop Docker first, switch to Advanced View.)");
-        }
+    if (!ok && (msg === "Couldn't connect to server" || msg === 'Timeout was reached')) {
+        networkHint = '\n' + SVI18n.t('If your media server uses a custom Docker network (ipvlan/macvlan), you need to enable: Settings → Docker → Host access to custom networks. (Stop Docker first, switch to Advanced View.)');
     }
 
     el.textContent = (ok ? '✓ ' : '✗ ') + SVI18n.t(msg) + networkHint;
@@ -1795,12 +1834,12 @@ function testManualServer(type, prefix) {
     if (res) res.style.display = 'none';
 
     if (!url || !token) {
-        setTimeout(function() { showResult(res, false, SVI18n.t("URL and API Key are required.")); }, 60);
+        setTimeout(function() { showResult(res, false, SVI18n.t('URL and API Key are required.')); }, 60);
         return;
     }
 
     btn.disabled = true;
-    btn.innerHTML = ("<i class=\"fa fa-spinner fa-spin\"></i> " + SVI18n.e("Testing…"));
+    btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> ' + SVI18n.e('Testing…');
 
     $.ajax({
         url:      SV_API,
@@ -1817,29 +1856,29 @@ function testManualServer(type, prefix) {
         dataType: 'json',
         success: function(d) {
             var ver = d.version ? ' (v' + d.version + ')' : '';
-            showResult(res, d.ok, d.ok ? SVI18n.t("Connected!") + ver : (d.error || SVI18n.t("Failed")));
+            showResult(res, d.ok, d.ok ? SVI18n.t('Connected!') + ver : (d.error || SVI18n.t('Failed')));
         },
         error: function(xhr) {
-            var msg = (xhr.responseJSON && xhr.responseJSON.error) ? xhr.responseJSON.error : SVI18n.t("Request failed");
+            var msg = (xhr.responseJSON && xhr.responseJSON.error) ? xhr.responseJSON.error : SVI18n.t('Request failed');
             showResult(res, false, msg);
         },
         complete: function() {
             btn.disabled = false;
-            btn.innerHTML = ("<i class=\"fa fa-plug\"></i> " + SVI18n.e("Test Connection"));
+            btn.innerHTML = '<i class="fa fa-plug"></i> ' + SVI18n.e('Test Connection');
         },
     });
 }
 
 function addManualServer(type, prefix) {
-    var name  = $.trim(document.getElementById(prefix + SVI18n.t("Name")).value);
+    var name  = $.trim(document.getElementById(prefix + 'Name').value);
     var url   = $.trim(document.getElementById(prefix + 'Url').value);
     var token = $.trim(document.getElementById(prefix + 'Token').value);
     var res   = document.getElementById(prefix + 'TestResult');
-    if (!name)  { showResult(res, false, SVI18n.t("Display Name is required.")); return; }
-    if (!url)   { showResult(res, false, SVI18n.t("Server URL is required.")); return; }
-    if (!token) { showResult(res, false, SVI18n.t("API Key is required.")); return; }
+    if (!name)  { showResult(res, false, SVI18n.t('Display Name is required.')); return; }
+    if (!url)   { showResult(res, false, SVI18n.t('Server URL is required.')); return; }
+    if (!token) { showResult(res, false, SVI18n.t('API Key is required.')); return; }
     if (cards.filter(function(c){ return !c.removed; }).length >= window.svMaxServers) {
-        showResult(res, false, (SVI18n.t("Maximum") + " ") + window.svMaxServers + (" " + SVI18n.t("servers reached."))); return;
+        showResult(res, false, SVI18n.t('Maximum {count} servers reached.', { count: window.svMaxServers })); return;
     }
 
     var clash = addCard({
@@ -1851,7 +1890,7 @@ function addManualServer(type, prefix) {
         token_placeholder: token,
     });
     if (clash) {
-        showResult(res, false, SVI18n.t("That URL is already configured as \"") + (clash.data.name || SVI18n.t("a server")) + '".');
+        showResult(res, false, SVI18n.t('That URL is already configured as "{name}".', { name: clash.data.name || SVI18n.t('a server') }));
         return;
     }
 
@@ -1860,30 +1899,14 @@ function addManualServer(type, prefix) {
 }
 
 function clearManualServerForm(prefix) {
-    document.getElementById(prefix + SVI18n.t("Name")).value = '';
+    document.getElementById(prefix + 'Name').value = '';
     document.getElementById(prefix + 'Url').value = '';
     document.getElementById(prefix + 'Token').value = '';
     document.getElementById(prefix + 'TestResult').style.display = 'none';
 }
 
 function syncAllToHidden() {
-
-    ['svPlexServerList','svJfServerList','svEmbyServerList','svTofaServerList','svSiloServerList'].forEach(function(listId) {
-        var list = document.getElementById(listId);
-        if (!list) return;
-        list.querySelectorAll('.sv-server-card').forEach(function(cardEl) {
-            var ci = parseInt(cardEl.dataset.cardIndex, 10);
-            var entry = cards.find(function(c) { return c.cardIndex === ci; });
-            if (!entry) return;
-            entry.data.enabled           = !!(cardEl.querySelector('.sv-srv-enabled') || {}).checked;
-            entry.data.type              = (cardEl.querySelector('.sv-srv-type') || {}).value  || entry.data.type;
-            entry.data.name              = (cardEl.querySelector('.sv-srv-name')  || {}).value || entry.data.name;
-            entry.data.url               = (cardEl.querySelector('.sv-srv-url')   || {}).value || entry.data.url;
-            var tok = (cardEl.querySelector('.sv-srv-token') || {}).value || '';
-            if (tok) { entry.data.token_placeholder = tok; entry.data.has_token = true; }
-        });
-    });
-
+    readCards();
     var active = cards.filter(function(c) { return !c.removed; });
 
     for (var slot = 1; slot <= window.svMaxServers; slot++) {
@@ -1939,8 +1962,8 @@ function setTab(which) {
     if (resetBtn) {
         resetBtn.style.display = '';
         resetBtn.innerHTML = (which === 'widget')
-            ? ("<i class=\"fa fa-undo\" aria-hidden=\"true\"></i> " + SVI18n.e("Reset to Defaults"))
-            : ("<i class=\"fa fa-eraser\" aria-hidden=\"true\"></i> " + SVI18n.e("Clear Form"));
+            ? '<i class="fa fa-undo" aria-hidden="true"></i> ' + SVI18n.e('Reset to Defaults')
+            : '<i class="fa fa-eraser" aria-hidden="true"></i> ' + SVI18n.e('Clear Form');
     }
     try { localStorage.setItem('sv_active_tab', which); } catch(_) {}
     try { history.replaceState(null, '', '#' + which); } catch(_) {}
@@ -1997,8 +2020,8 @@ function resetDefaults() {
             cb.checked = defaults[name] === '1';
             var txt = cb.closest('.sv-r-field').querySelector('.sv-toggle-txt');
             if (txt) {
-                var isShow = txt.textContent === SVI18n.t("Show") || txt.textContent === SVI18n.t("Hide");
-                txt.textContent = cb.checked ? (isShow ? SVI18n.t("Show") : SVI18n.t("Enabled")) : (isShow ? SVI18n.t("Hide") : SVI18n.t("Disabled"));
+                var isShow = txt.textContent === SVI18n.t('Show') || txt.textContent === SVI18n.t('Hide');
+                txt.textContent = cb.checked ? (isShow ? SVI18n.t('Show') : SVI18n.t('Enabled')) : (isShow ? SVI18n.t('Hide') : SVI18n.t('Disabled'));
                 txt.className = 'sv-toggle-txt ' + (cb.checked ? 'on' : 'off');
             }
         });
@@ -2030,13 +2053,9 @@ function resetDefaults() {
     }
 
     if (activeTab === 'plex') {
-
-        var step1   = document.getElementById('svPlexOauthStep1');
-        var step2   = document.getElementById('svPlexOauthStep2');
-        var oauthMsg = document.getElementById('svPlexOauthMsg');
-        if (step1) step1.style.display = '';
-        if (step2) step2.style.display = 'none';
-        if (oauthMsg) oauthMsg.textContent = SVI18n.t("Waiting for you to sign in at plex.tv…");
+        cancelPlexOauth();
+        document.getElementById('svDiscoveryResults').style.display = 'none';
+        document.getElementById('svDiscoveryError').style.display   = 'none';
         return;
     }
 }
@@ -2055,6 +2074,7 @@ function resetDefaults() {
                 has_token:         srv.has_token  || false,
                 token_placeholder: srv.token_placeholder || '',
                 from:              srv.index     || 0,
+                machine:           srv.machine   || '',
             },
         });
     });
@@ -2065,6 +2085,12 @@ function resetDefaults() {
 
     var plexCancelBtn = document.getElementById('svPlexCancelBtn');
     if (plexCancelBtn) plexCancelBtn.addEventListener('click', cancelPlexOauth);
+
+    document.getElementById('svPlexOauthMsg').addEventListener('click', function(e) {
+        if (!e.target.closest('a')) return;
+        openPlexWindow();
+        if (_plexAuthWindow) e.preventDefault();
+    });
 
     checkLocalPlexMismatch();
 
@@ -2112,8 +2138,8 @@ function resetDefaults() {
             if (hidden) hidden.value = this.checked ? '1' : '0';
             var txt = this.closest('.sv-r-field').querySelector('.sv-toggle-txt');
             if (txt) {
-                var isShow = txt.textContent === SVI18n.t("Show") || txt.textContent === SVI18n.t("Hide");
-                txt.textContent = this.checked ? (isShow ? SVI18n.t("Show") : SVI18n.t("Enabled")) : (isShow ? SVI18n.t("Hide") : SVI18n.t("Disabled"));
+                var isShow = txt.textContent === SVI18n.t('Show') || txt.textContent === SVI18n.t('Hide');
+                txt.textContent = this.checked ? (isShow ? SVI18n.t('Show') : SVI18n.t('Enabled')) : (isShow ? SVI18n.t('Hide') : SVI18n.t('Disabled'));
                 txt.className = 'sv-toggle-txt ' + (this.checked ? 'on' : 'off');
             }
             markDirty();
@@ -2151,7 +2177,7 @@ function resetDefaults() {
         });
     });
 
-    [SVI18n.t("Widget"), 'Plex', 'Jellyfin', 'Emby', 'Tofa', 'Silo'].forEach(function(t) {
+    ['Widget', 'Plex', 'Jellyfin', 'Emby', 'Tofa', 'Silo'].forEach(function(t) {
         var el = document.getElementById('svTab' + t);
         if (!el) return;
         el.addEventListener('click',   function()  { setTab(t.toLowerCase()); });
@@ -2175,16 +2201,16 @@ function resetDefaults() {
     }
 
     function applyIdle() {
-        if (applyBtn) { applyBtn.disabled = false; applyBtn.innerHTML = ("<i class=\"fa fa-check\" aria-hidden=\"true\"></i> " + SVI18n.e("Apply")); }
+        if (applyBtn) { applyBtn.disabled = false; applyBtn.innerHTML = '<i class="fa fa-check" aria-hidden="true"></i> ' + SVI18n.e('Apply'); }
     }
 
     function saveFailed(text) {
-        showNotice(SVI18n.t("Settings not saved"), text);
+        showNotice(SVI18n.t('Settings not saved'), text);
         applyIdle();
     }
 
     function sendForm() {
-        if (applyBtn) { applyBtn.disabled = true; applyBtn.innerHTML = ("<i class=\"fa fa-spinner fa-spin\" aria-hidden=\"true\"></i> " + SVI18n.e("Saving…")); }
+        if (applyBtn) { applyBtn.disabled = true; applyBtn.innerHTML = '<i class="fa fa-spinner fa-spin" aria-hidden="true"></i> ' + SVI18n.e('Saving…'); }
 
         var params = $(form).serialize();
         params += '&%23apply=apply';
@@ -2199,7 +2225,7 @@ function resetDefaults() {
                 var res = null;
                 try { res = JSON.parse(text.slice(text.lastIndexOf('{"ok":'))); } catch(_) {}
                 if (!res || res.ok !== true) {
-                    saveFailed((res && res.error) ? String(res.error) : SVI18n.t("The server did not confirm the save. Please try again."));
+                    saveFailed((res && res.error) ? String(res.error) : SVI18n.t('The server did not confirm the save. Please try again.'));
                     return;
                 }
                 var activeTab = 'widget';
@@ -2208,7 +2234,7 @@ function resetDefaults() {
                 window.location.reload();
             },
             error: function(xhr) {
-                saveFailed((SVI18n.t("Save failed (HTTP") + " ") + (xhr.status || '?') + SVI18n.t("). Please try again."));
+                saveFailed(SVI18n.t('Save failed (HTTP {status}). Please try again.', { status: xhr.status || '?' }));
             },
         });
     }
@@ -2222,11 +2248,11 @@ function resetDefaults() {
         var origPath = _origDbPath.replace(/\/+$/, '');
         if (_hasExistingDb && newDbPath !== origPath) {
             showWarn({
-                title:       SVI18n.t("Change the database path?"),
-                msg:         (SVI18n.e("The plugin will start with a fresh database in the new location.") + "<br><br>")
-                           + (SVI18n.e("Existing watch history and library data stay in the previous location:") + "<br>")
+                title:       SVI18n.t('Change the database path?'),
+                msg:         SVI18n.e('The plugin will start with a fresh database in the new location.') + '<br><br>'
+                           + SVI18n.e('Existing watch history and library data stay in the previous location:') + '<br>'
                            + escHtml(origPath),
-                confirmText: SVI18n.t("Continue"),
+                confirmText: SVI18n.t('Continue'),
                 onConfirm:   sendForm,
                 onCancel:    applyIdle,
             });
@@ -2276,70 +2302,66 @@ function resetDefaults() {
 })();
 
 (function () {
-    var eraseToggle = document.querySelector('input[name="ERASE_ON_UNINSTALL"]');
+    var eraseToggle = document.querySelector('input[data-sv-toggle="ERASE_ON_UNINSTALL"]');
     if (eraseToggle) {
-        eraseToggle.addEventListener('change', function(e) {
+        eraseToggle.addEventListener('click', function(e) {
             if (!eraseToggle.checked) return;
 
-            eraseToggle.checked = false;
+            e.preventDefault();
             showWarn({
-                title: SVI18n.t("Erase data on uninstall?"),
-                msg:   (SVI18n.e("When this is enabled and you later remove the Stream Viewer plugin from Community Applications, the entire statistics database and all stored settings will be") + " <strong>" + SVI18n.e("permanently deleted") + "</strong>.<br><br>" + SVI18n.e("This action runs automatically at uninstall time and cannot be undone. Are you sure you want to enable this?")),
-                confirmText: SVI18n.t("Yes, enable"),
+                title: SVI18n.t('Erase data on uninstall?'),
+                msg:   SVI18n.h('When this is enabled and you later remove the Stream Viewer plugin from Community Applications, the entire statistics database and all stored settings will be {strong}permanently deleted{end}.', { strong: '<strong>', end: '</strong>' }) + '<br><br>' + SVI18n.e('This action runs automatically at uninstall time and cannot be undone. Are you sure you want to enable this?'),
+                confirmText: SVI18n.t('Yes, enable'),
                 onConfirm: function() {
                     eraseToggle.checked = true;
                     eraseToggle.dispatchEvent(new Event('change', { bubbles: true }));
                 }
             });
-        }, true);
+        });
     }
 
     var wipeBtn = document.getElementById('sv-wipe-db-btn');
     if (wipeBtn) {
         wipeBtn.addEventListener('click', function() {
+            var path  = wipeBtn.dataset.path;
+            var input = document.querySelector('input[name="STATS_DB_PATH"]');
+            if (input && input.value.replace(/\/+$/, '') !== input.defaultValue.replace(/\/+$/, '')) {
+                showNotice(SVI18n.t('The database path is not saved yet'), SVI18n.t('Press Apply to save the new path, or put the old one back. Then try again.'));
+                return;
+            }
             showWarn({
-                title: SVI18n.t("Wipe statistics database?"),
-                msg:   (SVI18n.e("This will") + " <strong>" + SVI18n.e("permanently delete") + "</strong> " + SVI18n.e("all collected watch history, server stats and cached data. Settings (server connections, refresh intervals, themes) are not affected.") + "<br><br>" + SVI18n.e("The plugin will start collecting fresh data on the next poll cycle. This action cannot be undone.")),
-                confirmText: SVI18n.t("Yes, wipe"),
+                title: SVI18n.t('Wipe statistics database?'),
+                msg:   SVI18n.h('This will {strong}permanently delete{end} all collected watch history, server stats and cached data. Settings (server connections, refresh intervals, themes) are not affected.', { strong: '<strong>', end: '</strong>' }) + '<br><br>'
+                     + SVI18n.e('The database that will be deleted:') + '<br>' + escHtml(path + '/streamviewer.db') + '<br><br>'
+                     + SVI18n.e('The plugin will start collecting fresh data on the next poll cycle. This action cannot be undone.'),
+                confirmText: SVI18n.t('Yes, wipe'),
                 onConfirm: function() {
-                    wipeBtn.disabled = true;
                     var orig = wipeBtn.innerHTML;
-                    wipeBtn.innerHTML = ("<i class=\"fa fa-spinner fa-spin\"></i> " + SVI18n.e("Wiping..."));
-                    fetch('/plugins/streamviewer/include/streamviewer_api.php', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded',
-                            'X-Requested-With': 'XMLHttpRequest'
+                    wipeBtn.disabled = true;
+                    wipeBtn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> ' + SVI18n.e('Wiping...');
+                    $.ajax({
+                        url:      SV_API,
+                        method:   'POST',
+                        headers:  { 'X-Requested-With': 'XMLHttpRequest' },
+                        data:     { action: 'wipe_stats', path: path, _svt: window.svToken || '' },
+                        dataType: 'json',
+                        success: function(data) {
+                            if (data && data.ok && data.removed > 0) {
+                                showNotice(SVI18n.t('Database wiped'), SVI18n.t('All historical data has been removed. The plugin will start fresh on the next poll.'));
+                            } else if (data && data.ok) {
+                                showNotice(SVI18n.t('Nothing to wipe'), SVI18n.t('There is no statistics database in {path}.', { path: path }));
+                            } else {
+                                showNotice(SVI18n.t('Wipe failed'), (data && data.error) ? SVI18n.t(data.error, data) : SVI18n.t('Unknown error'));
+                            }
                         },
-                        body: 'action=wipe_stats&_svt=' + encodeURIComponent(window.svToken || '')
-                    }).then(function(r) { return r.json(); })
-                      .then(function(data) {
-                        wipeBtn.disabled = false;
-                        wipeBtn.innerHTML = orig;
-                        if (data && data.ok) {
-                            showWarn({
-                                title: SVI18n.t("Database wiped"),
-                                msg:   SVI18n.t("All historical data has been removed. The plugin will start fresh on the next poll."),
-                                confirmText: 'OK',
-                                onConfirm: function() {}
-                            });
-                        } else {
-                            showWarn({
-                                title: SVI18n.t("Wipe failed"),
-                                msg:   (data && data.error) ? String(data.error).replace(/[<>]/g, '') : SVI18n.t("Unknown error"),
-                                confirmText: 'OK',
-                                onConfirm: function() {}
-                            });
-                        }
-                    }).catch(function(err) {
-                        wipeBtn.disabled = false;
-                        wipeBtn.innerHTML = orig;
-                        showWarn({
-                            title: SVI18n.t("Wipe failed"),
-                            msg:   String(err).replace(/[<>]/g, ''),
-                            confirmText: 'OK',
-                            onConfirm: function() {}
-                        });
+                        error: function(xhr) {
+                            var data = xhr.responseJSON;
+                            showNotice(SVI18n.t('Wipe failed'), (data && data.error) ? SVI18n.t(data.error, data) : SVI18n.t('Request failed'));
+                        },
+                        complete: function() {
+                            wipeBtn.disabled = false;
+                            wipeBtn.innerHTML = orig;
+                        },
                     });
                 }
             });

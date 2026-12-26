@@ -1,6 +1,6 @@
 /* ============================================================================
    STREAM VIEWER
-   Copyright (C) 2026 Lazaros Chalkidis
+   Copyright (C) 2026-27 Lazaros Chalkidis
    License: GPLv3
    ========================================================================= */
 
@@ -33,7 +33,7 @@ var _chartColors = _light ? {
     tooltipTitle: '#333333',
     tooltipBody:  '#555555',
     tooltipBorder:'#ddd',
-    tickColor:    '#888',
+    tickColor:    'rgba(0,0,0,.58)',
     gridColor:    'rgba(0,0,0,.08)',
     legendColor:  '#666',
 } : {
@@ -41,7 +41,7 @@ var _chartColors = _light ? {
     tooltipTitle: '#e0e0e0',
     tooltipBody:  '#ccc',
     tooltipBorder:'#3a3a3a',
-    tickColor:    '#666',
+    tickColor:    'rgba(255,255,255,.52)',
     gridColor:    'rgba(255,255,255,.06)',
     legendColor:  '#999',
 };
@@ -148,8 +148,8 @@ function loadStats() {
 
         var sub = DOM.subtitle();
         if (sub) {
-            var periodLabel = { '7d': SVI18n.t("Last 7 days"), '30d': SVI18n.t("Last 30 days"), '90d': SVI18n.t("Last 90 days"), '180d': SVI18n.t("Last 180 days"), '365d': SVI18n.t("Last 365 days"), 'all': SVI18n.t("All time") };
-            sub.textContent = (periodLabel[_period] || SVI18n.t("Last 30 days"));
+            var periodLabel = { '7d': SVI18n.t('Last 7 days'), '30d': SVI18n.t('Last 30 days'), '90d': SVI18n.t('Last 90 days'), '180d': SVI18n.t('Last 180 days'), '365d': SVI18n.t('Last 365 days'), 'all': SVI18n.t('All time') };
+            sub.textContent = (periodLabel[_period] || SVI18n.t('Last 30 days'));
         }
     }).fail(function(xhr) { showFailed(xhr, ['svt-subtitle']); });
 }
@@ -169,8 +169,7 @@ function loadDailyChart() {
         for (var i = 0; i < daily.length; i++) {
             var d = daily[i];
 
-            var parts = (d.date || '').split('-');
-            labels.push(parts.length === 3 ? parseInt(parts[1],10) + '/' + parseInt(parts[2],10) : d.date);
+            labels.push(grFormatDate(d.date));
             plex.push(d.plex || 0);
             jf.push(d.jellyfin || 0);
             emby.push(d.emby || 0);
@@ -186,9 +185,9 @@ function loadDailyChart() {
             _chart = null;
         }
 
-        var periodLabel = { '7d': SVI18n.t("last 7 days"), '30d': SVI18n.t("last 30 days"), '90d': SVI18n.t("last 90 days"), '180d': SVI18n.t("last 180 days"), '365d': SVI18n.t("last 365 days"), 'all': SVI18n.t("all time") };
+        var periodLabel = { '7d': SVI18n.t('last 7 days'), '30d': SVI18n.t('last 30 days'), '90d': SVI18n.t('last 90 days'), '180d': SVI18n.t('last 180 days'), '365d': SVI18n.t('last 365 days'), 'all': SVI18n.t('all time') };
         var cp = DOM.chartPeriod();
-        if (cp) cp.textContent = periodLabel[_period] || SVI18n.t("last 30 days");
+        if (cp) cp.textContent = periodLabel[_period] || SVI18n.t('last 30 days');
 
         var ctx = canvas.getContext('2d');
 
@@ -251,7 +250,7 @@ function loadDailyChart() {
                             footer: function(items) {
                                 var sum = 0;
                                 for (var j = 0; j < items.length; j++) sum += items[j].parsed.y;
-                                return 'Total: ' + sum;
+                                return SVI18n.t('Total: {count}', { count: sum });
                             },
                         },
                     },
@@ -283,13 +282,12 @@ var MEDIA_COLORS = {
 };
 var MEDIA_COLOR_DEFAULT = '#3a3a3a';
 
-var SERVER_COLORS = {
-    'plex':     '#e5a00d',
-    'jellyfin': '#00a4dc',
-    'emby':     '#52b54b',
-    'tofa':     '#b183ef',
-    'silo':     '#f0716a',
-};
+function serverNames(list) {
+    return (list || '').split(',').map(function(s) {
+        s = s.trim();
+        return '<span style="color:var(--sv-text-' + esc(s) + ');">' + esc(s.charAt(0).toUpperCase() + s.slice(1)) + '</span>';
+    }).join(' + ');
+}
 
 function loadTopMedia() {
     return fetchJson('get_top_media', 'limit=5').then(function(data) {
@@ -297,7 +295,7 @@ function loadTopMedia() {
         if (!el) return;
 
         var items = data.media || [];
-        if (!items.length) { el.innerHTML = ("<div class=\"svt-list__empty\">" + SVI18n.e("No data yet") + "</div>"); return; }
+        if (!items.length) { el.innerHTML = '<div class="svt-list__empty">' + SVI18n.e('No data yet') + '</div>'; return; }
 
         var html = '';
         for (var i = 0; i < items.length; i++) {
@@ -308,7 +306,7 @@ function loadTopMedia() {
                   + '<div class="svt-media-icon" style="background:' + bgColor + ';color:#fff;"><i class="fa ' + icon + '" aria-hidden="true"></i></div>'
                   + '<div class="svt-list-item__info">'
                   +   '<div class="svt-list-item__name" title="' + esc(m.title) + '">' + esc(m.title) + '</div>'
-                  +   '<div class="svt-list-item__meta">' + m.plays + (" " + SVI18n.t("plays &middot;") + " ") + m.users + (" " + SVI18n.e("users") + "</div>")
+                  +   '<div class="svt-list-item__meta">' + esc(SVI18n.n(m.plays, '1 play', '{count} plays')) + ' &middot; ' + esc(SVI18n.n(m.users, '1 user', '{count} users')) + '</div>'
                   + '</div>'
                   + '<div class="svt-list-item__hours">' + m.hours + 'h</div>'
                   + '</div>';
@@ -323,7 +321,7 @@ function loadTopUsers() {
         if (!el) return;
 
         var items = data.users || [];
-        if (!items.length) { el.innerHTML = ("<div class=\"svt-list__empty\">" + SVI18n.e("No data yet") + "</div>"); return; }
+        if (!items.length) { el.innerHTML = '<div class="svt-list__empty">' + SVI18n.e('No data yet') + '</div>'; return; }
 
         var html = '';
         for (var i = 0; i < items.length; i++) {
@@ -331,20 +329,11 @@ function loadTopUsers() {
             var color = AVATAR_COLORS[i % AVATAR_COLORS.length];
             var initials = userInitials(u.user);
 
-            var serverParts = (u.servers || '').split(',');
-            var serverHtml = [];
-            for (var j = 0; j < serverParts.length; j++) {
-                var s = serverParts[j].trim();
-                var sColor = SERVER_COLORS[s] || '#999';
-                var sName = s.charAt(0).toUpperCase() + s.slice(1);
-                serverHtml.push('<span style="color:' + sColor + ';">' + esc(sName) + '</span>');
-            }
-
             html += '<div class="svt-list-item">'
                   + '<div class="svt-avatar" style="background:' + color + ';">' + esc(initials) + '</div>'
                   + '<div class="svt-list-item__info">'
                   +   '<div class="svt-list-item__name" title="' + esc(u.user) + '">' + esc(u.user) + '</div>'
-                  +   '<div class="svt-list-item__meta">' + u.plays + (" " + SVI18n.t("plays &middot;") + " ") + serverHtml.join(' + ') + '</div>'
+                  +   '<div class="svt-list-item__meta">' + esc(SVI18n.n(u.plays, '1 play', '{count} plays')) + ' &middot; ' + serverNames(u.servers) + '</div>'
                   + '</div>'
                   + '<div class="svt-list-item__hours">' + u.hours + 'h</div>'
                   + '</div>';
@@ -383,7 +372,7 @@ function loadHistory() {
 
         var rows = data.rows || [];
         if (!rows.length) {
-            body.innerHTML = ("<tr><td colspan=\"7\" class=\"svt-table__empty\">" + SVI18n.e("No history yet") + "</td></tr>");
+            body.innerHTML = '<tr><td colspan="7" class="svt-table__empty">' + SVI18n.e('No history yet') + '</td></tr>';
             return;
         }
 
@@ -399,7 +388,7 @@ function loadHistory() {
                 ipHtml = esc(r.ip_address) + ' ' + locTag;
             }
             html += '<tr>'
-                  + '<td>' + formatDate(r.ended_at) + '</td>'
+                  + '<td>' + esc(formatDate(r.ended_at)) + '</td>'
                   + '<td>' + esc(r.user) + '</td>'
                   + '<td><i class="fa ' + titleIcon + ' svt-title-icon" aria-hidden="true"></i> ' + esc(r.title) + '</td>'
                   + '<td>' + serverBadge(r.server_type) + '</td>'
@@ -419,12 +408,12 @@ function serverBadge(type) {
 
 function playBadge(type) {
     var map = {
-        'direct_play':   { cls: 'dp', label: SVI18n.t("DIRECT PLAY") },
-        'direct_stream': { cls: 'ds', label: SVI18n.t("DIRECT STREAM") },
-        'transcode':     { cls: 'tc', label: SVI18n.t("TRANSCODE") },
+        'direct_play':   { cls: 'dp', label: SVI18n.t('DIRECT PLAY') },
+        'direct_stream': { cls: 'ds', label: SVI18n.t('DIRECT STREAM') },
+        'transcode':     { cls: 'tc', label: SVI18n.t('TRANSCODE') },
     };
     var info = map[type] || { cls: 'dp', label: type };
-    return '<span class="svt-badge svt-badge--' + info.cls + '">' + info.label + '</span>';
+    return '<span class="svt-badge svt-badge--' + info.cls + '">' + esc(info.label) + '</span>';
 }
 
 function formatNumber(n) {
@@ -435,11 +424,10 @@ function formatNumber(n) {
 function formatDate(ts) {
     if (!ts) return '-';
     var d = new Date(ts * 1000);
-    var month = [SVI18n.t("Jan"),SVI18n.t("Feb"),SVI18n.t("Mar"),SVI18n.t("Apr"),SVI18n.t("May"),SVI18n.t("Jun"),SVI18n.t("Jul"),SVI18n.t("Aug"),SVI18n.t("Sep"),SVI18n.t("Oct"),SVI18n.t("Nov"),SVI18n.t("Dec")];
+    var month = [SVI18n.t('Jan'),SVI18n.t('Feb'),SVI18n.t('Mar'),SVI18n.t('Apr'),SVI18n.t('May'),SVI18n.t('Jun'),SVI18n.t('Jul'),SVI18n.t('Aug'),SVI18n.t('Sep'),SVI18n.t('Oct'),SVI18n.t('Nov'),SVI18n.t('Dec')];
     var h = d.getHours();
     var m = ('0' + d.getMinutes()).slice(-2);
-    return month[d.getMonth()] + ' ' + d.getDate() + ', '
-         + ('0' + h).slice(-2) + ':' + m;
+    return SVI18n.t('{month} {day}, {time}', { month: month[d.getMonth()], day: d.getDate(), time: ('0' + h).slice(-2) + ':' + m });
 }
 
 function esc(s) {
@@ -582,12 +570,25 @@ var LIB_TYPE_COLORS = {
     'music':  '#8e44ad',
     'photo':  '#555',
 };
+var LIB_TYPE_TEXT = {
+    'show':  'var(--sv-text-blue)',
+    'music': 'var(--sv-text-tofa)',
+    'photo': 'var(--svt-text-mid)',
+};
 var LIB_TYPE_ICONS = {
     'movie':  'fa-film',
     'show':   'fa-tv',
     'music':  'fa-music',
     'photo':  'fa-camera',
 };
+function libTotalText(type, total) {
+    var count = { count: formatNumber(total) };
+    if (type === 'movie') return esc(SVI18n.n(total, '1 movie', '{count} movies', count));
+    if (type === 'show')  return esc(SVI18n.n(total, '1 show', '{count} shows', count));
+    if (type === 'music') return esc(SVI18n.n(total, '1 album', '{count} albums', count));
+    if (type === 'photo') return esc(SVI18n.n(total, '1 photo', '{count} photos', count));
+    return esc(SVI18n.n(total, '1 item', '{count} items', count));
+}
 var SERVER_DOT_COLORS = {
     'plex':     '#e5a00d',
     'jellyfin': '#00a4dc',
@@ -611,7 +612,7 @@ function loadLibraries() {
 
         var servers = data.servers || [];
         if (!servers.length) {
-            container.innerHTML = ("<div class=\"svt-disabled\"><p>" + SVI18n.e("No servers configured") + "</p></div>");
+            container.innerHTML = '<div class="svt-disabled"><p>' + SVI18n.e('No servers configured') + '</p></div>';
             return;
         }
 
@@ -621,9 +622,9 @@ function loadLibraries() {
             var dotColor = SERVER_DOT_COLORS[s.type] || '#999';
             var isOnline = s.online === true;
             var statusCls = isOnline ? 'svt-lib-server-hd__status--online' : 'svt-lib-server-hd__status--offline';
-            var statusText = isOnline ? SVI18n.t("ONLINE") : SVI18n.t("OFFLINE");
+            var statusText = isOnline ? SVI18n.t('ONLINE') : SVI18n.t('OFFLINE');
             var offlineCls = isOnline ? '' : ' svt-lib-server--offline';
-            var syncAgo = s.synced_at > 0 ? timeAgo(s.synced_at) : SVI18n.t("Never");
+            var syncAgo = s.synced_at > 0 ? timeAgo(s.synced_at) : SVI18n.t('Never');
             var serverTint = 'rgba(0,164,220,.04)';
 
             var libOpen = _cfg.libSectionsOpen || false;
@@ -632,8 +633,8 @@ function loadLibraries() {
             html += '<div class="svt-lib-server-hd svt-lib-toggle" data-collapsed="' + (libOpen ? 'false' : 'true') + '">';
             html += '<div class="svt-lib-server-hd__dot" style="background:' + dotColor + ';"></div>';
             html += '<span class="svt-lib-server-hd__name">' + esc(s.name) + '</span>';
-            html += '<span class="svt-lib-server-hd__status ' + statusCls + '">' + statusText + '</span>';
-            html += ("<span class=\"svt-lib-server-hd__sync\">" + SVI18n.e("Last synced:") + " ") + esc(syncAgo) + '</span>';
+            html += '<span class="svt-lib-server-hd__status ' + statusCls + '">' + esc(statusText) + '</span>';
+            html += '<span class="svt-lib-server-hd__sync">' + SVI18n.e('Last synced:') + ' ' + esc(syncAgo) + '</span>';
             html += '<i class="fa ' + (libOpen ? 'fa-chevron-up' : 'fa-chevron-down') + ' svt-lib-toggle__arrow" aria-hidden="true"></i>';
             html += '</div>';
 
@@ -649,21 +650,23 @@ function loadLibraries() {
                     var watched = lib.watched || 0;
                     var base    = lib.watched_total || 0;
                     var pct     = base > 0 ? Math.min(100, Math.round((watched / base) * 100)) : 0;
-                    var typeLabel = { movie: 'movies', show: 'shows', music: 'albums', photo: 'photos' }[lib.type] || 'items';
 
                     html += '<div class="svt-lib-card" style="' + (serverTint ? 'background:' + serverTint + ';' : '') + '">';
                     html += '<div class="svt-lib-card__hd">';
                     html += '<div class="svt-lib-card__icon" style="background:' + bgColor + ';"><i class="fa ' + icon + '" aria-hidden="true"></i></div>';
-                    var episodeSuffix = (lib.episode_count > 0) ? ' / ' + formatNumber(lib.episode_count) + (" " + SVI18n.t("episodes")) : '';
-                    html += '<span class="svt-lib-card__name">' + esc(lib.name) + ' <span class="svt-lib-card__num">' + formatNumber(total) + ' ' + typeLabel + episodeSuffix + '</span></span>';
+                    var episodeSuffix = (lib.episode_count > 0) ? ' / ' + esc(SVI18n.n(lib.episode_count, '1 episode', '{count} episodes', { count: formatNumber(lib.episode_count) })) : '';
+                    html += '<span class="svt-lib-card__name">' + esc(lib.name) + ' <span class="svt-lib-card__num">' + libTotalText(lib.type, total) + episodeSuffix + '</span></span>';
                     html += '</div>';
                     html += '<div class="svt-lib-card__bar"><div class="svt-lib-card__bar-fill" style="width:' + pct + '%;"></div></div>';
-                    html += '<div class="svt-lib-card__watched">' + (base > 0 ? pct + SVI18n.t("% watched (") + formatNumber(watched) + ')' : formatNumber(watched) + (" " + SVI18n.t("played"))) + '</div>';
+                    var share   = base > 0 ? SVI18n.e('{percent}% watched ({count})', { percent: pct, count: formatNumber(watched) }) : esc(SVI18n.n(watched, '1 played', '{count} played', { count: formatNumber(watched) }));
+                    html += lib.estimate
+                        ? '<div class="svt-lib-card__watched" title="' + SVI18n.e('Estimate: for some plays the library is not known') + '">&asymp; ' + share + '</div>'
+                        : '<div class="svt-lib-card__watched">' + share + '</div>';
                     html += '</div>';
                 }
                 html += '</div>';
             } else {
-                html += ("<div style=\"color:var(--svt-text-dim);font-size:.9rem;padding:.5rem 0;\">" + SVI18n.e("No libraries found") + "</div>");
+                html += '<div style="color:var(--svt-text-dim);font-size:.9rem;padding:.5rem 0;">' + SVI18n.e('No libraries found') + '</div>';
             }
             html += '</div>';
 
@@ -680,11 +683,11 @@ function loadRecentlyAdded() {
 
         var items = data.items || [];
         if (!items.length) {
-            body.innerHTML = ("<tr><td colspan=\"6\" class=\"svt-table__empty\">" + SVI18n.e("No recently added items") + "</td></tr>");
+            body.innerHTML = '<tr><td colspan="6" class="svt-table__empty">' + SVI18n.e('No recently added items') + '</td></tr>';
             return;
         }
 
-        var MEDIA_TYPE_DEFAULT_LABEL = { 'movie': SVI18n.t("Movie"), 'show': SVI18n.t('Series'), 'episode': SVI18n.t("Episode") };
+        var MEDIA_TYPE_DEFAULT_LABEL = { 'movie': SVI18n.t('Movie'), 'show': SVI18n.t('Series'), 'episode': SVI18n.t('Episode') };
 
         var html = '';
         for (var i = 0; i < items.length; i++) {
@@ -693,17 +696,17 @@ function loadRecentlyAdded() {
             var typeLbl = (r.type_label && r.type_label !== '-')
                 ? SVI18n.t(r.type_label)
                 : (MEDIA_TYPE_DEFAULT_LABEL[r.media_type] || '-');
-            var typeColor = LIB_TYPE_COLORS[r.media_type] || LIB_TYPE_COLORS['movie'] || '#555';
+            var typeColor = LIB_TYPE_TEXT[r.media_type] || 'var(--sv-text-red)';
             var statusCls = r.watched ? 'svt-lib-status--watched' : 'svt-lib-status--unwatched';
-            var statusTxt = r.watched ? SVI18n.t("Watched") : SVI18n.t("Unwatched");
+            var statusTxt = r.watched ? SVI18n.t('Watched') : SVI18n.t('Unwatched');
 
             html += '<tr>';
-            html += '<td>' + formatDate(r.added_at) + '</td>';
+            html += '<td>' + esc(formatDate(r.added_at)) + '</td>';
             html += '<td><i class="fa ' + typeIcon + ' svt-title-icon" aria-hidden="true"></i> ' + esc(r.title) + '</td>';
             html += '<td><span style="color:' + typeColor + ';font-size:.85rem;">' + esc(typeLbl) + '</span></td>';
             html += '<td>' + serverBadge(r.server_type) + '</td>';
             html += '<td>' + esc(r.library_name) + '</td>';
-            html += '<td><span class="svt-lib-status ' + statusCls + '">' + statusTxt + '</span></td>';
+            html += '<td><span class="svt-lib-status ' + statusCls + '">' + esc(statusTxt) + '</span></td>';
             html += '</tr>';
         }
         body.innerHTML = html;
@@ -711,12 +714,12 @@ function loadRecentlyAdded() {
 }
 
 function timeAgo(ts) {
-    if (!ts) return SVI18n.t("Never");
+    if (!ts) return SVI18n.t('Never');
     var diff = Math.floor(Date.now() / 1000) - ts;
-    if (diff < 60)   return diff + (" " + SVI18n.t("sec ago"));
-    if (diff < 3600)  return Math.floor(diff / 60) + (" " + SVI18n.t("min ago"));
-    if (diff < 86400) return Math.floor(diff / 3600) + (" " + SVI18n.t("hours ago"));
-    return Math.floor(diff / 86400) + (" " + SVI18n.t("days ago"));
+    if (diff < 60)   return SVI18n.t('{count} sec ago', { count: diff });
+    if (diff < 3600)  return SVI18n.n(Math.floor(diff / 60), '1 min ago', '{count} min ago');
+    if (diff < 86400) return SVI18n.n(Math.floor(diff / 3600), '1 hour ago', '{count} hours ago');
+    return SVI18n.n(Math.floor(diff / 86400), '1 day ago', '{count} days ago');
 }
 
 var USER_COLORS = ['#e5a00d','#00a4dc','#52b54b','#e91e63','#9c27b0','#ff5722','#00bcd4','#8bc34a'];
@@ -744,7 +747,7 @@ function loadUserStats() {
 
         var users = data.users || [];
         if (!users.length) {
-            container.innerHTML = ("<div class=\"svt-table__empty\">" + SVI18n.e("No user data yet") + "</div>");
+            container.innerHTML = '<div class="svt-table__empty">' + SVI18n.e('No user data yet') + '</div>';
             return;
         }
 
@@ -764,12 +767,12 @@ function loadUserStats() {
             var locBadge = '';
             if (u.last_ip) {
                 locBadge = u.is_local
-                    ? '<span class="svt-user-badge-local">Local</span>'
-                    : ("<span class=\"svt-user-badge-remote\">" + SVI18n.e("Remote") + "</span>");
+                    ? '<span class="svt-user-badge-local">' + SVI18n.e('Local') + '</span>'
+                    : '<span class="svt-user-badge-remote">' + SVI18n.e('Remote') + '</span>';
             }
 
             var activeBadge = u.is_active
-                ? ("<span class=\"svt-user-badge-active\">" + SVI18n.e("Active now") + "</span>")
+                ? '<span class="svt-user-badge-active">' + SVI18n.e('Active now') + '</span>'
                 : '';
 
             var pt = u.play_types || {};
@@ -798,7 +801,7 @@ function loadUserStats() {
             html += '<span class="svt-user-hd__name">' + esc(u.user) + '</span>';
             html += activeBadge;
             html += '</div>';
-            html += ("<div class=\"svt-user-hd__meta\">" + SVI18n.e("Last seen:") + " ") + formatDate(u.last_seen);
+            html += '<div class="svt-user-hd__meta">' + SVI18n.e('Last seen:') + ' ' + esc(formatDate(u.last_seen));
             if (u.last_ip) html += ' &middot; IP: ' + esc(u.last_ip);
             html += '</div>';
             html += '</div>';
@@ -811,22 +814,22 @@ function loadUserStats() {
                 tint = 'background:rgba(' + r + ',' + g + ',' + b + ',.06);';
             }
             html += '<div class="svt-user-stats' + (_hasDownloads ? ' svt-user-stats--dl' : '') + '">';
-            html += '<div class="svt-user-stat" style="' + tint + '"><div class="svt-user-stat__val">' + formatNumber(u.plays) + ("</div><div class=\"svt-user-stat__label\">" + SVI18n.e("Plays") + "</div></div>");
-            html += '<div class="svt-user-stat" style="' + tint + '"><div class="svt-user-stat__val">' + formatNumber(u.hours) + ("<span class=\"svt-unit\">h</span></div><div class=\"svt-user-stat__label\">" + SVI18n.e("Watch time") + "</div></div>");
-            html += '<div class="svt-user-stat" style="' + tint + '"><div class="svt-user-stat__val" style="color:#c0392b;">' + formatNumber(media.movie || 0) + ("</div><div class=\"svt-user-stat__label\">" + SVI18n.e("Movies") + "</div></div>");
-            html += '<div class="svt-user-stat" style="' + tint + '"><div class="svt-user-stat__val" style="color:#2980b9;">' + formatNumber(media.episode || 0) + ("</div><div class=\"svt-user-stat__label\">" + SVI18n.e("Episodes") + "</div></div>");
+            html += '<div class="svt-user-stat" style="' + tint + '"><div class="svt-user-stat__val">' + formatNumber(u.plays) + '</div><div class="svt-user-stat__label">' + SVI18n.e('Plays') + '</div></div>';
+            html += '<div class="svt-user-stat" style="' + tint + '"><div class="svt-user-stat__val">' + formatNumber(u.hours) + '<span class="svt-unit">h</span></div><div class="svt-user-stat__label">' + SVI18n.e('Watch time') + '</div></div>';
+            html += '<div class="svt-user-stat" style="' + tint + '"><div class="svt-user-stat__val" style="color:var(--sv-text-red);">' + formatNumber(media.movie || 0) + '</div><div class="svt-user-stat__label">' + SVI18n.e('Movies') + '</div></div>';
+            html += '<div class="svt-user-stat" style="' + tint + '"><div class="svt-user-stat__val" style="color:var(--sv-text-blue);">' + formatNumber(media.episode || 0) + '</div><div class="svt-user-stat__label">' + SVI18n.e('Episodes') + '</div></div>';
             if (_hasDownloads) {
                 var plexOnly = serverParts.length === 1 && serverParts[0].trim() === 'plex';
                 html += plexOnly
-                    ? '<div class="svt-user-stat" style="' + tint + ("\" title=\"" + SVI18n.e("Plex does not log downloads") + "\"><div class=\"svt-user-stat__val\" style=\"color:var(--svt-text-dim);\">-</div><div class=\"svt-user-stat__label\">" + SVI18n.e("Downloads") + "</div></div>")
-                    : '<div class="svt-user-stat" style="' + tint + '"><div class="svt-user-stat__val" style="color:#27ae60;">' + formatNumber(u.downloads || 0) + ("</div><div class=\"svt-user-stat__label\">" + SVI18n.e("Downloads") + "</div></div>");
+                    ? '<div class="svt-user-stat" style="' + tint + '" title="' + SVI18n.e('Plex does not log downloads') + '"><div class="svt-user-stat__val" style="color:var(--svt-text-dim);">-</div><div class="svt-user-stat__label">' + SVI18n.e('Downloads') + '</div></div>'
+                    : '<div class="svt-user-stat" style="' + tint + '"><div class="svt-user-stat__val" style="color:var(--sv-text-green);">' + formatNumber(u.downloads || 0) + '</div><div class="svt-user-stat__label">' + SVI18n.e('Downloads') + '</div></div>';
             }
-            html += '<div class="svt-user-stat" style="' + tint + '"><div class="svt-user-stat__val svt-user-stat__val--device">' + esc(u.last_device || '-') + ("</div><div class=\"svt-user-stat__label\">" + SVI18n.e("Device") + "</div></div>");
+            html += '<div class="svt-user-stat" style="' + tint + '"><div class="svt-user-stat__val svt-user-stat__val--device">' + esc(u.last_device || '-') + '</div><div class="svt-user-stat__label">' + SVI18n.e('Device') + '</div></div>';
             html += '</div>';
 
             if (dp + ds + tc > 0) {
             html += '<div class="svt-user-pt">';
-            html += ("<span class=\"svt-user-pt__label\">" + SVI18n.e("Play types:") + "</span>");
+            html += '<span class="svt-user-pt__label">' + SVI18n.e('Play types:') + '</span>';
             html += '<div class="svt-user-pt__bar">';
             if (dpPct > 0) html += '<div class="svt-user-pt__seg--dp" style="width:' + dpPct + '%;"></div>';
             if (dsPct > 0) html += '<div class="svt-user-pt__seg--ds" style="width:' + dsPct + '%;"></div>';
@@ -853,11 +856,21 @@ function histGetFilters() {
     };
 }
 
+function fillUserFilter(id, names) {
+    var el = document.getElementById(id);
+    if (!el || !names) return;
+    var user = el.value;
+    if (user && names.indexOf(user) === -1) names = names.concat(user);
+    el.innerHTML = '<option value="">' + SVI18n.e('All users') + '</option>' + names.map(function(name) {
+        return '<option value="' + esc(name) + '">' + esc(name) + '</option>';
+    }).join('');
+    el.value = user;
+}
+
 function loadDownloads() {
     var period = (document.getElementById('svt-dl-period') || {}).value || '30d';
     var server = (document.getElementById('svt-dl-server') || {}).value || '';
-    var userEl = document.getElementById('svt-dl-user');
-    var user   = (userEl || {}).value || '';
+    var user   = (document.getElementById('svt-dl-user') || {}).value || '';
     var extra  = 'period=' + encodeURIComponent(period) + '&page=' + _dlPage + '&per_page=10';
     if (server) extra += '&server=' + encodeURIComponent(server);
     if (user)   extra += '&user='   + encodeURIComponent(user);
@@ -880,12 +893,12 @@ function loadDownloads() {
                       + '<div class="svt-media-icon" style="background:' + (MEDIA_COLORS[m.media_type] || MEDIA_COLOR_DEFAULT) + ';color:#fff;"><i class="fa ' + mediaTypeIcon(m.media_type) + '" aria-hidden="true"></i></div>'
                       + '<div class="svt-list-item__info">'
                       +   '<div class="svt-list-item__name" title="' + esc(m.title) + '">' + esc(m.title) + '</div>'
-                      +   '<div class="svt-list-item__meta">' + m.downloads + (" " + SVI18n.t("downloads &middot;") + " ") + m.users + (" " + SVI18n.e("users") + "</div>")
+                      +   '<div class="svt-list-item__meta">' + esc(SVI18n.n(m.downloads, '1 download', '{count} downloads')) + ' &middot; ' + esc(SVI18n.n(m.users, '1 user', '{count} users')) + '</div>'
                       + '</div>'
                       + '<div class="svt-list-item__hours">' + m.downloads + '</div>'
                       + '</div>';
             }
-            el.innerHTML = html || ("<div class=\"svt-list__empty\">" + SVI18n.e("No data yet") + "</div>");
+            el.innerHTML = html || ('<div class="svt-list__empty">' + SVI18n.e('No data yet') + '</div>');
         }
 
         el = document.getElementById('svt-dl-top-users');
@@ -894,20 +907,16 @@ function loadDownloads() {
         if (el) {
             for (var j = 0; j < items.length; j++) {
                 var u = items[j];
-                var servers = (u.servers || '').split(',').map(function(x) {
-                    x = x.trim();
-                    return '<span style="color:' + (SERVER_COLORS[x] || '#999') + ';">' + esc(x.charAt(0).toUpperCase() + x.slice(1)) + '</span>';
-                }).join(' + ');
                 html += '<div class="svt-list-item">'
                       + '<div class="svt-avatar" style="background:' + AVATAR_COLORS[j % AVATAR_COLORS.length] + ';">' + esc(userInitials(u.user)) + '</div>'
                       + '<div class="svt-list-item__info">'
                       +   '<div class="svt-list-item__name" title="' + esc(u.user) + '">' + esc(u.user) + '</div>'
-                      +   '<div class="svt-list-item__meta">' + servers + (" " + SVI18n.t("&middot; last") + " ") + esc(timeAgo(u.last_at)) + '</div>'
+                      +   '<div class="svt-list-item__meta">' + serverNames(u.servers) + ' &middot; ' + SVI18n.e('last {ago}', { ago: timeAgo(u.last_at) }) + '</div>'
                       + '</div>'
                       + '<div class="svt-list-item__hours">' + u.downloads + '</div>'
                       + '</div>';
             }
-            el.innerHTML = html || ("<div class=\"svt-list__empty\">" + SVI18n.e("No data yet") + "</div>");
+            el.innerHTML = html || ('<div class="svt-list__empty">' + SVI18n.e('No data yet') + '</div>');
         }
 
         var body = document.getElementById('svt-dl-body');
@@ -919,23 +928,16 @@ function loadDownloads() {
                 html += '<tr>'
                       + '<td>' + esc(formatDate(r.at)) + '</td>'
                       + '<td>' + esc(r.user) + '</td>'
-                      + '<td title="' + esc(r.title) + '">' + esc(r.title || SVI18n.t("Unknown")) + '</td>'
+                      + '<td title="' + esc(r.title) + '">' + esc(r.title || SVI18n.t('Unknown')) + '</td>'
                       + '<td title="' + esc(r.server_name) + '">' + serverBadge(r.server_type) + '</td>'
                       + '<td>' + esc(r.device || '-') + '</td>'
                       + '</tr>';
             }
-            body.innerHTML = html || ("<tr><td colspan=\"5\" class=\"svt-table__empty\">" + SVI18n.e("No downloads in this period") + "</td></tr>");
+            body.innerHTML = html || ('<tr><td colspan="5" class="svt-table__empty">' + SVI18n.e('No downloads in this period') + '</td></tr>');
         }
         renderPagerFooter('svt-dl-footer', 'dlpage', data.page || 1, data.pages || 1, t.downloads || 0, data.per_page || 10);
 
-        if (userEl && data.user_names) {
-            var names = data.user_names;
-            var opts = ("<option value=\"\">" + SVI18n.e("All users") + "</option>");
-            for (var n = 0; n < names.length; n++) {
-                opts += '<option value="' + esc(names[n]) + '"' + (names[n] === user ? ' selected' : '') + '>' + esc(names[n]) + '</option>';
-            }
-            userEl.innerHTML = opts;
-        }
+        fillUserFilter('svt-dl-user', data.user_names);
     }).fail(function(xhr) { showFailed(xhr, ['svt-dl-top-media', 'svt-dl-top-users', 'svt-dl-body']); });
 }
 
@@ -967,25 +969,17 @@ function loadHistoryTab() {
         if (el) {
             var rp = data.remote_pct || 0;
             el.textContent = rp + '%';
-            el.style.color = rp > 50 ? '#c62828' : '';
+            el.style.color = rp > 50 ? 'var(--sv-text-red)' : '';
         }
 
-        var userSel = document.getElementById('svt-hist-user');
-        if (userSel && data.user_list && userSel.options.length <= 1) {
-            for (var u = 0; u < data.user_list.length; u++) {
-                var opt = document.createElement('option');
-                opt.value = data.user_list[u];
-                opt.textContent = data.user_list[u];
-                userSel.appendChild(opt);
-            }
-        }
+        fillUserFilter('svt-hist-user', data.user_list);
 
         var body = document.getElementById('svt-hist-body');
         if (!body) return;
 
         var rows = data.rows || [];
         if (!rows.length) {
-            body.innerHTML = ("<tr><td colspan=\"7\" class=\"svt-table__empty\">" + SVI18n.e("No history found") + "</td></tr>");
+            body.innerHTML = '<tr><td colspan="7" class="svt-table__empty">' + SVI18n.e('No history found') + '</td></tr>';
             renderHistFooter(0, 0, 0, 0);
             return;
         }
@@ -1005,7 +999,7 @@ function loadHistoryTab() {
             }
 
             html += '<tr>';
-            html += '<td>' + formatDate(r.ended_at) + '</td>';
+            html += '<td>' + esc(formatDate(r.ended_at)) + '</td>';
             html += '<td><div class="svt-hist-user">';
             html += '<div class="svt-hist-user__avatar" style="background:' + avatarColor + ';">' + esc(initials) + '</div>';
             html += '<span>' + esc(r.user) + '</span></div></td>';
@@ -1038,7 +1032,7 @@ function renderPagerFooter(elId, attr, page, pages, total, perPage) {
     var start = ((page - 1) * perPage) + 1;
     var end   = Math.min(page * perPage, total);
 
-    var html = ("<span class=\"svt-hist-footer__info\">" + SVI18n.e("Showing") + " ") + start + '-' + end + (" " + SVI18n.t("of") + " ") + total + (" " + SVI18n.e("entries") + "</span>");
+    var html = '<span class="svt-hist-footer__info">' + esc(SVI18n.n(total, 'Showing 1 entry', 'Showing {from}-{to} of {total} entries', { from: start, to: end, total: total })) + '</span>';
     html += '<div class="svt-hist-footer__pages">';
 
     html += '<button class="svt-page-btn" data-' + attr + '="' + (page - 1) + '"' + (page <= 1 ? ' disabled' : '') + '>&laquo;</button>';
@@ -1058,28 +1052,15 @@ function renderPagerFooter(elId, attr, page, pages, total, perPage) {
 
 function histExportCsv() {
     var f = histGetFilters();
-    var extra = 'per_page=100&period=' + encodeURIComponent(f.period);
+    var extra = 'export=1&period=' + encodeURIComponent(f.period);
     if (f.server_type) extra += '&server_type=' + encodeURIComponent(f.server_type);
     if (f.user)        extra += '&user='        + encodeURIComponent(f.user);
     if (f.play_type)   extra += '&play_type='   + encodeURIComponent(f.play_type);
     if (f.media_type)  extra += '&media_type='  + encodeURIComponent(f.media_type);
     if (f.search)      extra += '&search='      + encodeURIComponent(f.search);
 
-    var allRows = [];
-    var page = 1;
-
-    function fetchPage() {
-        return fetchJson('get_history', extra + '&page=' + page).then(function(data) {
-            var rows = data.rows || [];
-            allRows = allRows.concat(rows);
-            if (page < (data.pages || 1) && page < 10) {
-                page++;
-                return fetchPage();
-            }
-        });
-    }
-
-    fetchPage().then(function() {
+    fetchJson('get_history', extra).then(function(data) {
+        var allRows = data.rows || [];
         if (!allRows.length) return;
 
         var bom = '\uFEFF';
@@ -1116,7 +1097,7 @@ function hashStr(s) {
     return Math.abs(h);
 }
 
-function grTick() { return _light ? '#888' : '#666'; }
+function grTick() { return _chartColors.tickColor; }
 function grGrid() { return _light ? 'rgba(0,0,0,.08)' : 'rgba(255,255,255,.06)'; }
 function grTooltipBg() { return _light ? '#fff' : '#1a1a1a'; }
 function grTooltipText() { return _light ? '#333' : '#e0e0e0'; }
@@ -1136,14 +1117,14 @@ function grBaseTooltip() {
 
 function grFormatDate(d) {
     var p = (d || '').split('-');
-    return p.length === 3 ? parseInt(p[1],10) + '/' + parseInt(p[2],10) : d;
+    return p.length === 3 ? SVI18n.t('{month}/{day}', { month: parseInt(p[1],10), day: parseInt(p[2],10) }) : d;
 }
 
 function grBuildLegend(el, items) {
     if (!el) return;
     var html = '';
     for (var i = 0; i < items.length; i++) {
-        html += '<span><i style="background:' + items[i].color + ';"></i>' + items[i].label + '</span>';
+        html += '<span><i style="background:' + items[i].color + ';"></i>' + esc(items[i].label) + '</span>';
     }
     el.innerHTML = html;
 }
@@ -1203,7 +1184,7 @@ function loadGraphs() {
         grMakeChart('svt-gr-peak', {
             type: 'bar',
             data: { labels: phLabels, datasets: [{ data: ph, backgroundColor: 'rgba(229,160,13,.7)', borderRadius: 2, maxBarThickness: 20 }] },
-            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: $.extend(grBaseTooltip(), { callbacks: { title: function(it) { return it[0].label + ':00'; }, label: function(it) { return it.parsed.y + (" " + SVI18n.t("plays")); } } }) },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: $.extend(grBaseTooltip(), { callbacks: { title: function(it) { return it[0].label + ':00'; }, label: function(it) { return SVI18n.n(it.parsed.y, '1 play', '{count} plays'); } } }) },
                 scales: { x: { ticks: { color: grTick(), font: { size: 14 } }, grid: { display: false } },
                           y: { ticks: { color: grTick(), font: { size: 15 }, precision: 0 }, grid: { color: grGrid() }, beginAtZero: true } } }
         });
@@ -1211,26 +1192,26 @@ function loadGraphs() {
         var pd = data.play_type_dist || {};
         var pdTotal = (pd.direct_play || 0) + (pd.direct_stream || 0) + (pd.transcode || 0) || 1;
         grBuildLegend(document.getElementById('svt-gr-legend-pt'), [
-            { color: '#4caf50', label: (SVI18n.t("Direct play") + " ") + Math.round((pd.direct_play||0)/pdTotal*100) + '%' },
-            { color: '#2196f3', label: (SVI18n.t("Direct stream") + " ") + Math.round((pd.direct_stream||0)/pdTotal*100) + '%' },
-            { color: '#ff9800', label: (SVI18n.t("Transcode") + " ") + Math.round((pd.transcode||0)/pdTotal*100) + '%' },
+            { color: '#4caf50', label: SVI18n.t('Direct play') + ' ' + Math.round((pd.direct_play||0)/pdTotal*100) + '%' },
+            { color: '#2196f3', label: SVI18n.t('Direct stream') + ' ' + Math.round((pd.direct_stream||0)/pdTotal*100) + '%' },
+            { color: '#ff9800', label: SVI18n.t('Transcode') + ' ' + Math.round((pd.transcode||0)/pdTotal*100) + '%' },
         ]);
         grMakeChart('svt-gr-playtype', {
             type: 'doughnut',
-            data: { labels: [SVI18n.t("Direct play"),SVI18n.t("Direct stream"),SVI18n.t("Transcode")], datasets: [{ data: [pd.direct_play||0, pd.direct_stream||0, pd.transcode||0], backgroundColor: ['#4caf50','#2196f3','#ff9800'], borderWidth: 0 }] },
+            data: { labels: [SVI18n.t('Direct play'),SVI18n.t('Direct stream'),SVI18n.t('Transcode')], datasets: [{ data: [pd.direct_play||0, pd.direct_stream||0, pd.transcode||0], backgroundColor: ['#4caf50','#2196f3','#ff9800'], borderWidth: 0 }] },
             options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: grBaseTooltip() }, cutout: '60%' }
         });
 
         var md = data.media_type_dist || {};
         var mdTotal = (md.movie||0) + (md.episode||0) + (md.track||0) || 1;
         grBuildLegend(document.getElementById('svt-gr-legend-mt'), [
-            { color: '#c0392b', label: (SVI18n.t("Movies") + " ") + Math.round((md.movie||0)/mdTotal*100) + '%' },
-            { color: '#2980b9', label: (SVI18n.t("Episodes") + " ") + Math.round((md.episode||0)/mdTotal*100) + '%' },
-            { color: '#8e44ad', label: (SVI18n.t("Music") + " ") + Math.round((md.track||0)/mdTotal*100) + '%' },
+            { color: '#c0392b', label: SVI18n.t('Movies') + ' ' + Math.round((md.movie||0)/mdTotal*100) + '%' },
+            { color: '#2980b9', label: SVI18n.t('Episodes') + ' ' + Math.round((md.episode||0)/mdTotal*100) + '%' },
+            { color: '#8e44ad', label: SVI18n.t('Music') + ' ' + Math.round((md.track||0)/mdTotal*100) + '%' },
         ]);
         grMakeChart('svt-gr-mediatype', {
             type: 'doughnut',
-            data: { labels: [SVI18n.t("Movies"),SVI18n.t("Episodes"),SVI18n.t("Music")], datasets: [{ data: [md.movie||0, md.episode||0, md.track||0], backgroundColor: ['#c0392b','#2980b9','#8e44ad'], borderWidth: 0 }] },
+            data: { labels: [SVI18n.t('Movies'),SVI18n.t('Episodes'),SVI18n.t('Music')], datasets: [{ data: [md.movie||0, md.episode||0, md.track||0], backgroundColor: ['#c0392b','#2980b9','#8e44ad'], borderWidth: 0 }] },
             options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: grBaseTooltip() }, cutout: '60%' }
         });
 
@@ -1264,14 +1245,14 @@ function loadGraphs() {
         }
         var lrSum = lrTotalL + lrTotalR || 1;
         grBuildLegend(document.getElementById('svt-gr-legend-lr'), [
-            { color: '#4caf50', label: 'Local ' + Math.round(lrTotalL/lrSum*100) + '%' },
-            { color: '#c62828', label: (SVI18n.t("Remote") + " ") + Math.round(lrTotalR/lrSum*100) + '%' },
+            { color: '#4caf50', label: SVI18n.t('Local') + ' ' + Math.round(lrTotalL/lrSum*100) + '%' },
+            { color: '#c62828', label: SVI18n.t('Remote') + ' ' + Math.round(lrTotalR/lrSum*100) + '%' },
         ]);
         grMakeChart('svt-gr-localremote', {
             type: 'bar',
             data: { labels: lrLabels, datasets: [
-                { label: 'Local', data: lrLocal, backgroundColor: '#4caf50', borderRadius: 2, maxBarThickness: 20 },
-                { label: SVI18n.t("Remote"), data: lrRemote, backgroundColor: '#c62828', borderRadius: 2, maxBarThickness: 20 },
+                { label: SVI18n.t('Local'), data: lrLocal, backgroundColor: '#4caf50', borderRadius: 2, maxBarThickness: 20 },
+                { label: SVI18n.t('Remote'), data: lrRemote, backgroundColor: '#c62828', borderRadius: 2, maxBarThickness: 20 },
             ]},
             options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: grBaseTooltip() },
                 scales: { x: { stacked: true, ticks: { color: grTick(), font: { size: 11 }, maxRotation: 0 }, grid: { display: false } },
@@ -1294,7 +1275,7 @@ function loadGraphs() {
         });
 
         var dow = data.plays_by_dow || [];
-        var dowLabels = [SVI18n.t("Sun"),SVI18n.t("Mon"),SVI18n.t("Tue"),SVI18n.t("Wed"),SVI18n.t("Thu"),SVI18n.t("Fri"),SVI18n.t("Sat")];
+        var dowLabels = [SVI18n.t('Sun'),SVI18n.t('Mon'),SVI18n.t('Tue'),SVI18n.t('Wed'),SVI18n.t('Thu'),SVI18n.t('Fri'),SVI18n.t('Sat')];
         var dowColors = [];
         var dowMax = Math.max.apply(null, dow.length ? dow : [0]);
         for (var di = 0; di < 7; di++) {
@@ -1303,13 +1284,13 @@ function loadGraphs() {
         grMakeChart('svt-gr-dow', {
             type: 'bar',
             data: { labels: dowLabels, datasets: [{ data: dow, backgroundColor: dowColors, borderRadius: 2, maxBarThickness: 20 }] },
-            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: $.extend(grBaseTooltip(), { callbacks: { label: function(it) { return it.parsed.y + (" " + SVI18n.t("plays")); } } }) },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: $.extend(grBaseTooltip(), { callbacks: { label: function(it) { return SVI18n.n(it.parsed.y, '1 play', '{count} plays'); } } }) },
                 scales: { x: { ticks: { color: grTick(), font: { size: 14 } }, grid: { display: false } },
                           y: { ticks: { color: grTick(), font: { size: 14 }, precision: 0 }, grid: { color: grGrid() }, beginAtZero: true } } }
         });
 
         var mp = data.plays_per_month || [];
-        var monthNames = [SVI18n.t("Jan"),SVI18n.t("Feb"),SVI18n.t("Mar"),SVI18n.t("Apr"),SVI18n.t("May"),SVI18n.t("Jun"),SVI18n.t("Jul"),SVI18n.t("Aug"),SVI18n.t("Sep"),SVI18n.t("Oct"),SVI18n.t("Nov"),SVI18n.t("Dec")];
+        var monthNames = [SVI18n.t('Jan'),SVI18n.t('Feb'),SVI18n.t('Mar'),SVI18n.t('Apr'),SVI18n.t('May'),SVI18n.t('Jun'),SVI18n.t('Jul'),SVI18n.t('Aug'),SVI18n.t('Sep'),SVI18n.t('Oct'),SVI18n.t('Nov'),SVI18n.t('Dec')];
         var mpLookup = {};
         for (var mi = 0; mi < mp.length; mi++) {
             mpLookup[mp[mi].month || ''] = mp[mi];
@@ -1326,7 +1307,7 @@ function loadGraphs() {
         grMakeChart('svt-gr-monthly', {
             type: 'bar',
             data: { labels: mpLabels, datasets: [{ data: mpPlays, backgroundColor: 'rgba(0,164,220,.7)', borderRadius: 2, maxBarThickness: 20 }] },
-            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: $.extend(grBaseTooltip(), { callbacks: { label: function(it) { var h = mpHours[it.dataIndex] || 0; return it.parsed.y + (" " + SVI18n.t("plays (")) + h + 'h)'; } } }) },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: $.extend(grBaseTooltip(), { callbacks: { label: function(it) { var h = mpHours[it.dataIndex] || 0; return SVI18n.n(it.parsed.y, '1 play ({hours}h)', '{count} plays ({hours}h)', { count: it.parsed.y, hours: h }); } } }) },
                 scales: { x: { ticks: { color: grTick(), font: { size: 13 } }, grid: { display: false } },
                           y: { ticks: { color: grTick(), font: { size: 14 }, precision: 0 }, grid: { color: grGrid() }, beginAtZero: true } } }
         });
@@ -1344,7 +1325,7 @@ function loadGraphs() {
         grMakeChart('svt-gr-devices', {
             type: 'bar',
             data: { labels: tdLabels, datasets: [{ data: tdData, backgroundColor: tdColors, borderRadius: 4, maxBarThickness: 20 }] },
-            options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: $.extend(grBaseTooltip(), { callbacks: { label: function(it) { var h = td[it.dataIndex] ? td[it.dataIndex].hours : 0; return it.parsed.x + (" " + SVI18n.t("plays (")) + h + 'h)'; } } }) },
+            options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: $.extend(grBaseTooltip(), { callbacks: { label: function(it) { var h = td[it.dataIndex] ? td[it.dataIndex].hours : 0; return SVI18n.n(it.parsed.x, '1 play ({hours}h)', '{count} plays ({hours}h)', { count: it.parsed.x, hours: h }); } } }) },
                 scales: { x: { ticks: { color: grTick(), font: { size: 14 }, precision: 0 }, grid: { color: grGrid() }, beginAtZero: true },
                           y: { ticks: { color: grTick(), font: { size: 13 } }, grid: { display: false } } } }
         });
@@ -1352,7 +1333,7 @@ function loadGraphs() {
         var la = data.library_activity || [];
         var laLabels = [], laData = [], laColors = [];
         for (var li = 0; li < la.length; li++) {
-            laLabels.push(la[li].label);
+            laLabels.push([la[li].server, SVI18n.t(la[li].type)].filter(Boolean).join(' - '));
             laData.push(la[li].plays);
             laColors.push(AVATAR_COLORS[li % AVATAR_COLORS.length]);
         }
@@ -1362,7 +1343,7 @@ function loadGraphs() {
         grMakeChart('svt-gr-libraries', {
             type: 'bar',
             data: { labels: laLabels, datasets: [{ data: laData, backgroundColor: laColors, borderRadius: 4, maxBarThickness: 20 }] },
-            options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: $.extend(grBaseTooltip(), { callbacks: { label: function(it) { var h = la[it.dataIndex] ? la[it.dataIndex].hours : 0; return it.parsed.x + (" " + SVI18n.t("plays (")) + h + 'h)'; } } }) },
+            options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: $.extend(grBaseTooltip(), { callbacks: { label: function(it) { var h = la[it.dataIndex] ? la[it.dataIndex].hours : 0; return SVI18n.n(it.parsed.x, '1 play ({hours}h)', '{count} plays ({hours}h)', { count: it.parsed.x, hours: h }); } } }) },
                 scales: { x: { ticks: { color: grTick(), font: { size: 14 }, precision: 0 }, grid: { color: grGrid() }, beginAtZero: true },
                           y: { ticks: { color: grTick(), font: { size: 13 } }, grid: { display: false } } } }
         });
@@ -1376,7 +1357,7 @@ function loadGraphs() {
         grMakeChart('svt-gr-concurrent', {
             type: 'line',
             data: { labels: csLabels, datasets: [{ data: csData, borderColor: '#e91e63', backgroundColor: 'rgba(233,30,99,.1)', fill: true, tension: 0.3, borderWidth: 2, pointRadius: 2, stepped: 'middle' }] },
-            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: $.extend(grBaseTooltip(), { callbacks: { label: function(it) { return it.parsed.y + (" " + SVI18n.t("concurrent")); } } }) },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: $.extend(grBaseTooltip(), { callbacks: { label: function(it) { return SVI18n.n(it.parsed.y, '1 concurrent', '{count} concurrent'); } } }) },
                 scales: { x: { ticks: { color: grTick(), font: { size: 15 } }, grid: { display: false } },
                           y: { ticks: { color: grTick(), font: { size: 15 }, precision: 0, stepSize: 1 }, grid: { color: grGrid() }, beginAtZero: true } } }
         });
@@ -1432,7 +1413,7 @@ function loadGraphs() {
         grMakeChart('svt-gr-completion', {
             type: 'bar',
             data: { labels: cbLabels, datasets: [{ data: cb, backgroundColor: cbColors, borderRadius: 2, maxBarThickness: 20 }] },
-            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: $.extend(grBaseTooltip(), { callbacks: { label: function(it) { return it.parsed.y + (" " + SVI18n.t("plays")); } } }) },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: $.extend(grBaseTooltip(), { callbacks: { label: function(it) { return SVI18n.n(it.parsed.y, '1 play', '{count} plays'); } } }) },
                 scales: { x: { ticks: { color: grTick(), font: { size: 14 } }, grid: { display: false } },
                           y: { ticks: { color: grTick(), font: { size: 14 }, precision: 0 }, grid: { color: grGrid() }, beginAtZero: true } } }
         });
@@ -1451,7 +1432,7 @@ function loadGraphs() {
             grMakeChart('svt-gr-country', {
                 type: 'bar',
                 data: { labels: pcLabels, datasets: [{ data: pcData, backgroundColor: pcColors, borderRadius: 4, maxBarThickness: 20 }] },
-                options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: $.extend(grBaseTooltip(), { callbacks: { label: function(it) { return it.parsed.x + (" " + SVI18n.t("plays")); } } }) },
+                options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: $.extend(grBaseTooltip(), { callbacks: { label: function(it) { return SVI18n.n(it.parsed.x, '1 play', '{count} plays'); } } }) },
                     scales: { x: { ticks: { color: grTick(), font: { size: 14 }, precision: 0 }, grid: { color: grGrid() }, beginAtZero: true },
                               y: { ticks: { color: grTick(), font: { size: 13 } }, grid: { display: false } } } }
             });
@@ -1471,7 +1452,7 @@ function loadGraphs() {
             grMakeChart('svt-gr-locations', {
                 type: 'bar',
                 data: { labels: tlLabels, datasets: [{ data: tlData, backgroundColor: tlColors, borderRadius: 4, maxBarThickness: 20 }] },
-                options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: $.extend(grBaseTooltip(), { callbacks: { label: function(it) { return it.parsed.x + (" " + SVI18n.t("plays")); } } }) },
+                options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: $.extend(grBaseTooltip(), { callbacks: { label: function(it) { return SVI18n.n(it.parsed.x, '1 play', '{count} plays'); } } }) },
                     scales: { x: { ticks: { color: grTick(), font: { size: 14 }, precision: 0 }, grid: { color: grGrid() }, beginAtZero: true },
                               y: { ticks: { color: grTick(), font: { size: 13 } }, grid: { display: false } } } }
             });
@@ -1483,7 +1464,7 @@ function loadGraphs() {
 
 function loadAlerts() {
     var contentEl = document.getElementById('svt-alerts-content');
-    if (contentEl) contentEl.innerHTML = ("<div class=\"svt-table__empty\">" + SVI18n.e("Loading...") + "</div>");
+    if (contentEl) contentEl.innerHTML = '<div class="svt-table__empty">' + SVI18n.e('Loading...') + '</div>';
 
     return $.ajax({
         url: API + '?action=get_alerts&period=' + encodeURIComponent(_alertsPeriod)
@@ -1510,7 +1491,7 @@ function renderAlerts(d) {
     if (tcEl) {
         tcEl.textContent = (d.transcode ? d.transcode.tc_pct : 0) + '%';
         var tcSev = d.transcode ? d.transcode.severity : 'ok';
-        tcEl.style.color = tcSev === 'critical' ? '#e74c3c' : tcSev === 'warning' ? '#f39c12' : '#2ecc71';
+        tcEl.style.color = 'var(--sv-text-' + (tcSev === 'critical' ? 'red' : tcSev === 'warning' ? 'amber' : 'emerald') + ')';
     }
 
     var html = '';
@@ -1518,19 +1499,19 @@ function renderAlerts(d) {
     html += renderAlertSection(
         'buffering',
         'fa-exclamation-circle',
-        SVI18n.t("Buffering warnings"),
-        SVI18n.t("Titles with multiple short sessions (under 2 min) may indicate playback issues"),
+        SVI18n.t('Buffering warnings'),
+        SVI18n.t('Titles with multiple short sessions (under 2 min) may indicate playback issues'),
         d.buffering || [],
         function(items) {
-            if (!items.length) return ("<div class=\"svt-alert-none\"><i class=\"fa fa-check-circle\"></i>" + SVI18n.e("No buffering issues detected") + "</div>");
+            if (!items.length) return '<div class="svt-alert-none"><i class="fa fa-check-circle"></i>' + SVI18n.e('No buffering issues detected') + '</div>';
             var h = '';
             for (var i = 0; i < items.length; i++) {
                 var it = items[i];
                 var sev = it.cnt >= 5 ? 'critical' : 'warning';
                 h += '<div class="svt-alert-item">';
                 h += '<div class="svt-alert-item__icon svt-alert-item__icon--' + sev + '"><i class="fa fa-refresh"></i></div>';
-                h += '<div class="svt-alert-item__text"><strong>' + esc(it.title) + ("</strong> " + SVI18n.e("restarted") + " ") + it.cnt + (" " + SVI18n.t("times by") + " ") + esc(it.user) + '</div>';
-                h += ("<div class=\"svt-alert-item__meta\">" + SVI18n.e("avg") + " ") + formatDuration(it.avg_dur) + ' / ' + serverBadge(it.server_type) + '</div>';
+                h += '<div class="svt-alert-item__text">' + SVI18n.h('{title} restarted {count} times by {user}', { title: '<strong>' + esc(it.title) + '</strong>', count: it.cnt, user: esc(it.user) }) + '</div>';
+                h += '<div class="svt-alert-item__meta">' + SVI18n.e('avg {duration}', { duration: formatDuration(it.avg_dur) }) + ' / ' + serverBadge(it.server_type) + '</div>';
                 h += '</div>';
             }
             return h;
@@ -1540,11 +1521,11 @@ function renderAlerts(d) {
     html += renderAlertSection(
         'inactive',
         'fa-user-times',
-        SVI18n.t("Inactive users"),
-        SVI18n.t("Users with no streaming activity in the selected period"),
+        SVI18n.t('Inactive users'),
+        SVI18n.t('Users with no streaming activity in the selected period'),
         d.inactive || [],
         function(items) {
-            if (!items.length) return ("<div class=\"svt-alert-none\"><i class=\"fa fa-check-circle\"></i>" + SVI18n.e("All users are active") + "</div>");
+            if (!items.length) return '<div class="svt-alert-none"><i class="fa fa-check-circle"></i>' + SVI18n.e('All users are active') + '</div>';
             var h = '';
             for (var i = 0; i < items.length; i++) {
                 var it = items[i];
@@ -1553,8 +1534,8 @@ function renderAlerts(d) {
                 var sev = daysAgo > 60 ? 'critical' : 'warning';
                 h += '<div class="svt-alert-item">';
                 h += '<div class="svt-alert-item__icon svt-alert-item__icon--' + sev + '"><i class="fa fa-user"></i></div>';
-                h += '<div class="svt-alert-item__text"><strong>' + esc(it.user) + ("</strong> " + SVI18n.e("has") + " ") + it.total_plays + (" " + SVI18n.e("total plays") + "</div>");
-                h += ("<div class=\"svt-alert-item__meta\">" + SVI18n.e("last seen") + " ") + daysAgo + (SVI18n.e("d ago") + "</div>");
+                h += '<div class="svt-alert-item__text">' + SVI18n.h(it.total_plays === 1 ? '{user} has 1 play in total' : '{user} has {count} total plays', { user: '<strong>' + esc(it.user) + '</strong>', count: it.total_plays }) + '</div>';
+                h += '<div class="svt-alert-item__meta">' + SVI18n.e('last seen {days}d ago', { days: daysAgo }) + '</div>';
                 h += '</div>';
             }
             return h;
@@ -1565,10 +1546,10 @@ function renderAlerts(d) {
     html += renderAlertSection(
         'transcode',
         'fa-microchip',
-        SVI18n.t("Transcode ratio"),
-        tc.severity === 'critical' ? SVI18n.t("High transcode ratio may indicate need for hardware upgrade")
-            : tc.severity === 'warning' ? SVI18n.t("Moderate transcode ratio, monitor for changes")
-            : SVI18n.t("Transcode ratio is healthy"),
+        SVI18n.t('Transcode ratio'),
+        tc.severity === 'critical' ? SVI18n.t('High transcode ratio may indicate need for hardware upgrade')
+            : tc.severity === 'warning' ? SVI18n.t('Moderate transcode ratio, monitor for changes')
+            : SVI18n.t('Transcode ratio is healthy'),
         [tc],
         function() {
             var h = '';
@@ -1578,18 +1559,18 @@ function renderAlerts(d) {
             h += '<div class="svt-tc-gauge__pct svt-tc-gauge__pct--' + tc.severity + '">' + tc.tc_pct + '%</div>';
             h += '</div>';
             h += '<div class="svt-alert-item" style="border:0;">';
-            h += '<div class="svt-alert-item__text">' + tc.tc_count + (" " + SVI18n.t("of") + " ") + tc.total + (" " + SVI18n.e("streams used transcoding") + "</div>");
+            h += '<div class="svt-alert-item__text">' + esc(SVI18n.n(tc.tc_count, '1 of {total} streams used transcoding', '{count} of {total} streams used transcoding', { count: tc.tc_count, total: tc.total })) + '</div>';
             h += '</div>';
 
             if (tc.users && tc.users.length) {
-                h += ("<div style=\"margin-top:.75rem;font-size:1.1rem;font-weight:600;color:var(--svt-text-mid);\">" + SVI18n.e("Top transcode users") + "</div>");
+                h += '<div style="margin-top:.75rem;font-size:1.1rem;font-weight:600;color:var(--svt-text-mid);">' + SVI18n.e('Top transcode users') + '</div>';
                 for (var i = 0; i < tc.users.length; i++) {
                     var u = tc.users[i];
                     var uSev = (u.tc_pct || 0) >= 70 ? 'critical' : (u.tc_pct || 0) >= 40 ? 'warning' : 'ok';
                     h += '<div class="svt-alert-item">';
                     h += '<div class="svt-alert-item__icon svt-alert-item__icon--' + uSev + '"><i class="fa fa-user"></i></div>';
-                    h += '<div class="svt-alert-item__text"><strong>' + esc(u.user) + '</strong> ' + u.tc_plays + (" " + SVI18n.e("transcodes") + "</div>");
-                    h += '<div class="svt-alert-item__meta">' + (u.tc_pct || 0) + (SVI18n.e("% of their plays") + "</div>");
+                    h += '<div class="svt-alert-item__text">' + SVI18n.h(u.tc_plays === 1 ? '{user} 1 transcode' : '{user} {count} transcodes', { user: '<strong>' + esc(u.user) + '</strong>', count: u.tc_plays }) + '</div>';
+                    h += '<div class="svt-alert-item__meta">' + SVI18n.e('{percent}% of their plays', { percent: u.tc_pct || 0 }) + '</div>';
                     h += '</div>';
                 }
             }
@@ -1628,12 +1609,12 @@ function renderAlertSection(id, icon, title, subtitle, items, renderFn) {
     var h = '<div class="svt-alert-section">';
     h += '<div class="svt-alert-section__hd">';
     h += '<div class="svt-alert-section__icon svt-alert-section__icon--' + sev + '"><i class="fa ' + icon + '"></i></div>';
-    h += '<div class="svt-alert-section__title">' + title + '</div>';
+    h += '<div class="svt-alert-section__title">' + esc(title) + '</div>';
     h += '<span class="svt-alert-section__count svt-alert-section__count--' + sev + '">' + count + '</span>';
     h += '<i class="fa fa-chevron-up svt-alert-section__chevron"></i>';
     h += '</div>';
     h += '<div class="svt-alert-section__body">';
-    if (subtitle) h += '<div style="font-size:1rem;color:var(--svt-text-dim);margin-bottom:.75rem;">' + subtitle + '</div>';
+    if (subtitle) h += '<div style="font-size:1rem;color:var(--svt-text-dim);margin-bottom:.75rem;">' + esc(subtitle) + '</div>';
     h += renderFn(items);
     h += '</div></div>';
     return h;

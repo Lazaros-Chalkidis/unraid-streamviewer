@@ -1,6 +1,6 @@
 /* ============================================================================
    STREAM VIEWER
-   Copyright (C) 2026 Lazaros Chalkidis
+   Copyright (C) 2026-27 Lazaros Chalkidis
    License: GPLv3
    ========================================================================= */
 
@@ -15,6 +15,7 @@ var _sessions     = [];
 var _serverStats  = [];
 var _pollTimer    = null;
 var _inFlight     = false;
+var _requestNo    = 0;
 var _backoffUntil = 0;
 var _errorCount   = 0;
 var _initialized  = false;
@@ -63,9 +64,16 @@ function fmtRemaining(progressMs, durationMs) {
     if (leftMin >= 60) {
         var h = Math.floor(leftMin / 60);
         var m = leftMin % 60;
-        return m > 0 ? h + 'h ' + m + SVI18n.t("m left") : h + SVI18n.t("h left");
+        return m > 0 ? SVI18n.t('{hours}h {minutes}m left', { hours: h, minutes: m }) : SVI18n.n(h, '1h left', '{hours}h left', { hours: h });
     }
-    return leftMin + SVI18n.t("m left");
+    return SVI18n.n(leftMin, '1m left', '{minutes}m left', { minutes: leftMin });
+}
+
+function agoText(count, unit) {
+    if (unit === 's') return SVI18n.t('{count}s ago', { count: count });
+    if (unit === 'm') return SVI18n.t('{count}m ago', { count: count });
+    if (unit === 'h') return SVI18n.t('{count}h ago', { count: count });
+    return SVI18n.t('{count}d ago', { count: count });
 }
 
 function fmtNow() {
@@ -85,10 +93,10 @@ function esc(s) {
 
 function playTypeMeta(pt) {
     switch ((pt || '').toLowerCase()) {
-        case 'direct_play':   return { bar:'play',   badge:'play',   label:SVI18n.t("Direct Play")   };
-        case 'direct_stream': return { bar:'stream', badge:'stream', label:SVI18n.t("Direct Stream") };
-        case 'transcode':     return { bar:'trans',  badge:'trans',  label:SVI18n.t("Transcode")     };
-        default:              return { bar:'play',   badge:'play',   label:SVI18n.t("Direct Play")   };
+        case 'direct_play':   return { bar:'play',   badge:'play',   label:SVI18n.t('Direct Play')   };
+        case 'direct_stream': return { bar:'stream', badge:'stream', label:SVI18n.t('Direct Stream') };
+        case 'transcode':     return { bar:'trans',  badge:'trans',  label:SVI18n.t('Transcode')     };
+        default:              return { bar:'play',   badge:'play',   label:SVI18n.t('Direct Play')   };
     }
 }
 
@@ -104,18 +112,18 @@ function mediaIcon(t) {
 }
 
 var BADGE_THEMES = {
-    'default': { bg:'#1a1a1a',                    c:'rgba(255,255,255,.85)', br:'1px solid rgba(255,255,255,.15)' },
-    'blue':    { bg:'rgba(21,101,192,.18)',         c:'#1976d2',              br:'1px solid rgba(21,101,192,.40)' },
-    'lime':    { bg:'rgba(175,180,43,.15)',         c:'#c0ca33',              br:'1px solid rgba(175,180,43,.35)' },
-    'green':   { bg:'rgba(46,204,113,.12)',         c:'#2ecc71',              br:'1px solid rgba(46,204,113,.30)' },
-    'purple':  { bg:'#1a1a2d',                     c:'#9b8ce8',              br:'1px solid #2a2644' },
-    'unraid':  { bg:'rgba(244,125,66,.15)',         c:'#f47d42',              br:'1px solid rgba(244,125,66,.35)' },
-    'red':     { bg:'rgba(231,76,60,.15)',          c:'#e74c3c',              br:'1px solid rgba(231,76,60,.35)' },
-    'cyan':    { bg:'rgba(0,188,212,.12)',          c:'#00bcd4',              br:'1px solid rgba(0,188,212,.30)' },
-    'pink':    { bg:'rgba(233,30,99,.15)',          c:'#e91e63',              br:'1px solid rgba(233,30,99,.35)' },
-    'gold':    { bg:'rgba(255,235,59,.10)',         c:'#fdd835',              br:'1px solid rgba(255,235,59,.25)' },
-    'teal':    { bg:'rgba(0,150,136,.15)',          c:'#26a69a',              br:'1px solid rgba(0,150,136,.35)' },
-    'mono':    { bg:'rgba(255,255,255,.06)',        c:'rgba(255,255,255,.45)',br:'1px solid rgba(255,255,255,.12)' },
+    'default': { bg:'#1a1a1a',                    c:'rgba(255,255,255,.85)',  br:'1px solid rgba(255,255,255,.15)' },
+    'blue':    { bg:'rgba(21,101,192,.18)',         c:'var(--sv-text-blue)',    br:'1px solid rgba(21,101,192,.40)' },
+    'lime':    { bg:'rgba(175,180,43,.15)',         c:'var(--sv-text-lime)',    br:'1px solid rgba(175,180,43,.35)' },
+    'green':   { bg:'rgba(46,204,113,.12)',         c:'var(--sv-text-emerald)', br:'1px solid rgba(46,204,113,.30)' },
+    'purple':  { bg:'#1a1a2d',                     c:'#9b8ce8',                br:'1px solid #2a2644' },
+    'unraid':  { bg:'rgba(244,125,66,.15)',         c:'var(--sv-text-orange)',  br:'1px solid rgba(244,125,66,.35)' },
+    'red':     { bg:'rgba(231,76,60,.15)',          c:'var(--sv-text-red)',     br:'1px solid rgba(231,76,60,.35)' },
+    'cyan':    { bg:'rgba(0,188,212,.12)',          c:'var(--sv-text-cyan)',    br:'1px solid rgba(0,188,212,.30)' },
+    'pink':    { bg:'rgba(233,30,99,.15)',          c:'var(--sv-text-pink)',    br:'1px solid rgba(233,30,99,.35)' },
+    'gold':    { bg:'rgba(255,235,59,.10)',         c:'var(--sv-text-gold)',    br:'1px solid rgba(255,235,59,.25)' },
+    'teal':    { bg:'rgba(0,150,136,.15)',          c:'var(--sv-text-teal)',    br:'1px solid rgba(0,150,136,.35)' },
+    'mono':    { bg:'var(--sv-c-bg-hover)',         c:'var(--sv-c-text-muted)', br:'1px solid var(--sv-c-border-strong)' },
 };
 
 function fmtBitrate(kbps) {
@@ -284,6 +292,55 @@ function buildSparkline(history) {
         + '</div>';
 }
 
+function detailTags(s) {
+    var tags = [];
+
+    if (s.video_codec) {
+        var vcLabel = s.video_codec.toUpperCase();
+        if (s.transcode_video_codec && s.transcode_video_codec.toUpperCase() !== vcLabel) {
+            vcLabel += ' → ' + s.transcode_video_codec.toUpperCase();
+        }
+        tags.push('<span class="sv-dtag">' + esc(vcLabel) + '</span>');
+    }
+    if (s.bit_depth > 0)  tags.push('<span class="sv-dtag">' + esc(s.bit_depth + '-bit') + '</span>');
+    if (s.video_range && s.video_range !== 'SDR') {
+        tags.push('<span class="sv-dtag sv-dtag--accent">' + esc(s.video_range) + '</span>');
+    } else if (s.video_range === 'SDR') {
+        tags.push('<span class="sv-dtag">' + esc(s.video_range) + '</span>');
+    }
+    if (s.audio_codec) {
+        var audioLabel = s.audio_codec.toUpperCase();
+        if (s.audio_channels > 0) {
+            var ch = s.audio_channels;
+            audioLabel += ' ' + (ch === 2 ? '2.0' : ch === 6 ? '5.1' : ch === 8 ? '7.1' : String(ch) + 'ch');
+        }
+        tags.push('<span class="sv-dtag">' + esc(audioLabel) + '</span>');
+    }
+    if (s.audio_spatial)    tags.push('<span class="sv-dtag sv-dtag--accent">' + esc(s.audio_spatial) + '</span>');
+    if (s.container)        tags.push('<span class="sv-dtag">' + esc(s.container.toUpperCase()) + '</span>');
+    if (s.subtitle_language) {
+        var subLabel = s.subtitle_language;
+        if (s.subtitle_codec) subLabel += ' (' + s.subtitle_codec.toUpperCase() + ')';
+        tags.push('<span class="sv-dtag sv-dtag--sub">' + SVI18n.e('Sub:') + ' ' + esc(subLabel) + '</span>');
+    }
+    if (s.hw_accel && s.hw_accel !== 'none') {
+        tags.push('<span class="sv-dtag sv-dtag--hw">HW: ' + esc(s.hw_accel.toUpperCase()) + '</span>');
+    } else if (s.play_type === 'transcode') {
+        tags.push('<span class="sv-dtag sv-dtag--hw">HW: SW</span>');
+    }
+    if (s.transcode_reasons) tags.push('<span class="sv-dtag sv-dtag--reason">' + esc(s.transcode_reasons) + '</span>');
+    return tags;
+}
+
+function cardState(s) {
+    return JSON.stringify([
+        s.title, s.quality, s.state, s.play_type, s.resolution_label, s.server_name, s.user, s.device, s.client,
+        s.thumb_url, s.summary, s.can_stop, s.session_key, s.plex_session_uuid, detailTags(s),
+        s.bandwidth_kbps > 0, s.transcode_buffer_pct > 0, s.duration_ms > 0, !!s.ip_address,
+        !!fmtRemaining(s.progress_ms, s.duration_ms),
+    ]);
+}
+
 function renderRow(s) {
     var cfg      = _cfg;
     var ptm      = playTypeMeta(s.play_type);
@@ -298,8 +355,8 @@ function renderRow(s) {
     var barHtml = '<div class="sv-stream__bar sv-stream__bar--' + esc(barMod) + '" aria-hidden="true"></div>';
 
     var stateIcon = isPaused
-        ? ("<i class=\"fa fa-pause sv-stream__state-icon sv-stream__state-icon--paused\" title=\"" + SVI18n.e("Paused") + "\" aria-hidden=\"true\"></i>")
-        : ("<i class=\"fa fa-play sv-stream__state-icon sv-stream__state-icon--playing\" title=\"" + SVI18n.e("Playing") + "\" aria-hidden=\"true\"></i>");
+        ? '<i class="fa fa-pause sv-stream__state-icon sv-stream__state-icon--paused" title="' + SVI18n.e('Paused') + '" aria-hidden="true"></i>'
+        : '<i class="fa fa-play sv-stream__state-icon sv-stream__state-icon--playing" title="' + SVI18n.e('Playing') + '" aria-hidden="true"></i>';
 
     var killHtml = '';
     if (cfg.allowKill && s.can_stop !== false) {
@@ -308,7 +365,7 @@ function renderRow(s) {
             + ' data-session-key="'      + esc(s.session_key        || '') + '"'
             + ' data-server-id="'        + (parseInt(s.server_id, 10) || 0) + '"'
             + ' data-plex-session-uuid="'+ esc(s.plex_session_uuid  || '') + '"'
-            + (" title=\"" + SVI18n.e("Stop stream") + "\">")
+            + ' title="' + SVI18n.e('Stop stream') + '">'
             + '<i class="fa fa-stop" aria-hidden="true"></i>'
             + '</button>';
     }
@@ -327,7 +384,7 @@ function renderRow(s) {
 
     var transHtml = '';
     if (cfg.showTranscode) {
-        var tLabel = isPaused ? SVI18n.t("Paused") : ptm.label;
+        var tLabel = isPaused ? SVI18n.t('Paused') : ptm.label;
         var tMod   = isPaused ? 'paused' : ptm.badge;
         var resSuffix = '';
         if (!isPaused && ptm.bar === 'trans' && s.resolution_label) {
@@ -364,7 +421,7 @@ function renderRow(s) {
           + '&u=' + encodeURIComponent(s.thumb_url)
         : '';
     var thumbHtml = thumbSrc
-        ? '<img class="sv-stream__thumb-img" src="' + thumbSrc + ("\" alt=\"" + SVI18n.e("Cover") + "\" loading=\"lazy\">")
+        ? '<img class="sv-stream__thumb-img" src="' + thumbSrc + '" alt="' + SVI18n.e('Cover') + '" loading="lazy">'
         : '<div class="sv-stream__thumb-placeholder">' + mediaIcon(s.media_type) + '</div>';
     var descHtml = s.summary
         ? '<p class="sv-stream__desc">' + esc(s.summary) + '</p>'
@@ -375,12 +432,12 @@ function renderRow(s) {
         var sumCls = cfg.summaryOpen ? 'sv-stream__row3' : 'sv-stream__row3 sv-stream__row3--collapsed';
         var sumArrow = '&#9660;';
         badgesHtml = '<div class="' + sumCls + '">'
-            + ("<div class=\"sv-stream__row3-hd\"><span style=\"font-size:.7em;opacity:.55;\">" + SVI18n.e("Synopsis") + "</span> <span class=\"sv-stream__row3-arrow\">") + sumArrow + '</span></div>'
+            + '<div class="sv-stream__row3-hd"><span style="font-size:.7em;color:var(--sv-c-text-muted);">' + SVI18n.e('Synopsis') + '</span> <span class="sv-stream__row3-arrow">' + sumArrow + '</span></div>'
             + '<div class="sv-stream__row3-bd">' + thumbColHtml + descHtml + '</div>'
             + '</div>';
     }
 
-    var userHtml = '<span class="sv-stream__user">' + esc(s.user || SVI18n.t("Unknown")) + '</span>';
+    var userHtml = '<span class="sv-stream__user">' + esc(s.user || SVI18n.t('Unknown')) + '</span>';
 
     var deviceHtml = '';
     if (cfg.showDevice && s.device) {
@@ -420,43 +477,8 @@ function renderRow(s) {
 
     var detailsHtml = '';
     if (cfg.showDetails) {
-        var tags = [];
-
-        if (s.video_codec) {
-            var vcLabel = s.video_codec.toUpperCase();
-            if (s.transcode_video_codec && s.transcode_video_codec.toUpperCase() !== vcLabel) {
-                vcLabel += ' → ' + s.transcode_video_codec.toUpperCase();
-            }
-            tags.push('<span class="sv-dtag">' + esc(vcLabel) + '</span>');
-        }
-        if (s.bit_depth > 0)  tags.push('<span class="sv-dtag">' + esc(s.bit_depth + '-bit') + '</span>');
-        if (s.video_range && s.video_range !== 'SDR') {
-            tags.push('<span class="sv-dtag sv-dtag--accent">' + esc(s.video_range) + '</span>');
-        } else if (s.video_range === 'SDR') {
-            tags.push('<span class="sv-dtag">' + esc(s.video_range) + '</span>');
-        }
-        if (s.audio_codec) {
-            var audioLabel = s.audio_codec.toUpperCase();
-            if (s.audio_channels > 0) {
-                var ch = s.audio_channels;
-                audioLabel += ' ' + (ch === 2 ? '2.0' : ch === 6 ? '5.1' : ch === 8 ? '7.1' : String(ch) + 'ch');
-            }
-            tags.push('<span class="sv-dtag">' + esc(audioLabel) + '</span>');
-        }
-        if (s.audio_spatial)    tags.push('<span class="sv-dtag sv-dtag--accent">' + esc(s.audio_spatial) + '</span>');
-        if (s.container)        tags.push('<span class="sv-dtag">' + esc(s.container.toUpperCase()) + '</span>');
-        if (s.subtitle_language) {
-            var subLabel = s.subtitle_language;
-            if (s.subtitle_codec) subLabel += ' (' + s.subtitle_codec.toUpperCase() + ')';
-            tags.push(("<span class=\"sv-dtag sv-dtag--sub\">" + SVI18n.e("Sub:") + " ") + esc(subLabel) + '</span>');
-        }
-        if (s.hw_accel && s.hw_accel !== 'none') {
-            tags.push('<span class="sv-dtag sv-dtag--hw">HW: ' + esc(s.hw_accel.toUpperCase()) + '</span>');
-        } else if (s.play_type === 'transcode') {
-            tags.push('<span class="sv-dtag sv-dtag--hw">HW: SW</span>');
-        }
-        if (s.transcode_reasons) tags.push('<span class="sv-dtag sv-dtag--reason">' + esc(s.transcode_reasons) + '</span>');
-        if (s.transcode_buffer_pct > 0) tags.push(("<span class=\"sv-dtag\">" + SVI18n.e("Buffer:") + " ") + esc(s.transcode_buffer_pct.toFixed(0)) + '%</span>');
+        var tags = detailTags(s);
+        if (s.transcode_buffer_pct > 0) tags.push('<span class="sv-dtag">' + SVI18n.e('Buffer:') + ' ' + esc(s.transcode_buffer_pct.toFixed(0)) + '%</span>');
 
         if (tags.length > 0) {
             detailsHtml = '<div class="sv-stream__details">'
@@ -471,11 +493,6 @@ function renderRow(s) {
         + ' data-server-name="' + esc(s.server_name)      + '"'
         + ' data-session-id="'  + esc(s.session_id  || '') + '"'
         + ' data-key="'         + esc(rowKey(s))           + '"'
-        + ' data-state="'       + esc(s.state       || '') + '"'
-        + ' data-quality="'     + esc(s.quality     || '') + '"'
-        + ' data-play-type="'   + esc(s.play_type   || '') + '"'
-        + ' data-bandwidth="'   + (s.bandwidth_kbps > 0 ? '1' : '0') + '"'
-        + ' data-res-label="'   + esc(s.resolution_label || '') + '"'
         + '>'
         + (cfg.largeView
             ? (barHtml
@@ -487,7 +504,7 @@ function renderRow(s) {
                         : '')
                 +   (cfg.showChart
                         ? ('<div class="sv-stream__card-footer">'
-                +           ("<span class=\"sv-stream__sparkline-label\">" + SVI18n.e("Bandwidth") + "</span>")
+                +           '<span class="sv-stream__sparkline-label">' + SVI18n.e('Bandwidth') + '</span>'
                 +           buildSparkline(_bandwidthHistory[rowKey(s)] || [])
                 +           '<span class="sv-stream__bandwidth-now">'
                 +             (s.bandwidth_kbps > 0 ? esc(fmtBitrate(s.bandwidth_kbps)) : '0 kbps')
@@ -498,7 +515,7 @@ function renderRow(s) {
             : (barHtml + badgesRowHtml + titleHtml + subHtml + detailsHtml
                 + (cfg.showChart
                     ? ('<div class="sv-stream__chart-row">'
-                +       ("<span class=\"sv-stream__chart-row-label\">" + SVI18n.e("BW") + "</span>")
+                +       '<span class="sv-stream__chart-row-label">' + SVI18n.e('BW') + '</span>'
                 +       buildSparkline(_bandwidthHistory[rowKey(s)] || [])
                 +       '<span class="sv-stream__bandwidth-now">'
                 +         (s.bandwidth_kbps > 0 ? esc(fmtBitrate(s.bandwidth_kbps)) : '0 kbps')
@@ -518,24 +535,13 @@ function buildSkeletons() {
         + '<div class="sv-loading__bar"></div>'
         + '<div class="sv-loading__bar"></div>'
         + '</div>'
-        + ("<span class=\"sv-loading__text\">" + SVI18n.e("Fetching streams...") + "</span>")
+        + '<span class="sv-loading__text">' + SVI18n.e('Fetching streams...') + '</span>'
         + '</div>';
 }
 
 function patchRow(el, s) {
 
-    var titleEl = el.querySelector('.sv-stream__title');
-    if (titleEl && titleEl.title !== (s.title || '')) return true;
-    if (el.dataset.quality   !== (s.quality   || '')) return true;
-    if (el.dataset.bandwidth  !== (s.bandwidth_kbps > 0 ? '1' : '0')) return true;
-
-    var needRebuild = false;
-    if (el.dataset.state    !== (s.state     || '')) needRebuild = true;
-    if (el.dataset.playType !== (s.play_type || '')) needRebuild = true;
-    if (el.dataset.resLabel !== (s.resolution_label || '')) needRebuild = true;
-    if (needRebuild) {
-        return true;
-    }
+    if (el._svCard !== cardState(s)) return true;
 
     var isPaused = (s.state || '').toLowerCase() === 'paused';
     var ptm      = playTypeMeta(s.play_type);
@@ -587,16 +593,22 @@ function patchRow(el, s) {
         var pct = Math.min(100, Math.max(0, s.progress_pct || 0));
         var wantW = pct.toFixed(2) + '%';
         if (progBar.style.width !== wantW) progBar.style.width = wantW;
+        progBar.parentNode.title = pct.toFixed(1) + '%';
     }
     var timeEl = el.querySelector('.sv-stream__time');
     if (timeEl) {
         var wantTime = fmtMs(s.progress_ms) + ' / ' + fmtMs(s.duration_ms);
         if (timeEl.textContent !== wantTime) timeEl.textContent = wantTime;
     }
+    var leftEl = el.querySelector('.sv-stream__time-left');
+    if (leftEl) {
+        var wantLeft = '\u00b7 ' + fmtRemaining(s.progress_ms, s.duration_ms);
+        if (leftEl.textContent !== wantLeft) leftEl.textContent = wantLeft;
+    }
 
     var trans = el.querySelector('.sv-stream__transcode');
     if (trans) {
-        var tLabel = isPaused ? SVI18n.t("Paused") : ptm.label;
+        var tLabel = isPaused ? SVI18n.t('Paused') : ptm.label;
         var tMod   = isPaused ? 'paused' : ptm.badge;
         var wantTransClass = 'sv-stream__transcode sv-stream__transcode--' + tMod;
         if (trans.className !== wantTransClass) trans.className = wantTransClass;
@@ -617,14 +629,14 @@ function patchRow(el, s) {
             if (stateIcon) stateIcon.parentNode.removeChild(stateIcon);
             var pi = document.createElement('i');
             pi.className = 'fa fa-pause sv-stream__state-icon sv-stream__state-icon--paused';
-            pi.title = SVI18n.t("Paused");
+            pi.title = SVI18n.t('Paused');
             pi.setAttribute('aria-hidden', 'true');
             if (titleSpan) mainDiv.insertBefore(pi, titleSpan);
         } else if (!isPaused && !hasPlay) {
             if (stateIcon) stateIcon.parentNode.removeChild(stateIcon);
             var pl = document.createElement('i');
             pl.className = 'fa fa-play sv-stream__state-icon sv-stream__state-icon--playing';
-            pl.title = SVI18n.t("Playing");
+            pl.title = SVI18n.t('Playing');
             pl.setAttribute('aria-hidden', 'true');
             if (titleSpan) mainDiv.insertBefore(pl, titleSpan);
         }
@@ -643,15 +655,15 @@ function patchRow(el, s) {
     }
 
     var speedEl = el.querySelector('.sv-stream__transcode .sv-stream__transcode-speed');
-    if (speedEl && s.transcode_speed > 0) {
-        var wantSpeed = s.transcode_speed.toFixed(1) + 'x';
+    if (speedEl) {
+        var wantSpeed = s.transcode_speed > 0 ? s.transcode_speed.toFixed(1) + 'x' : '';
         if (speedEl.textContent !== wantSpeed) speedEl.textContent = wantSpeed;
     }
 
     var bufferTags = el.querySelectorAll('.sv-dtag');
     bufferTags.forEach(function(tag) {
-        if (tag.textContent.indexOf(SVI18n.t("Buffer:")) === 0 && s.transcode_buffer_pct > 0) {
-            var wantBuf = (SVI18n.t("Buffer:") + " ") + s.transcode_buffer_pct.toFixed(0) + '%';
+        if (tag.textContent.indexOf(SVI18n.t('Buffer:')) === 0 && s.transcode_buffer_pct > 0) {
+            var wantBuf = SVI18n.t('Buffer:') + ' ' + s.transcode_buffer_pct.toFixed(0) + '%';
             if (tag.textContent !== wantBuf) tag.textContent = wantBuf;
         }
     });
@@ -677,10 +689,10 @@ function renderStreams(sessions, lastActivity) {
             var laEl = emptyState.querySelector('#sv-last-activity');
             if (laEl) {
                 if (lastActivity && lastActivity.user && lastActivity.title) {
-                    var ago = String(lastActivity.ago || '').replace(/^(\d+)([smhd]) ago$/, function (match, count, unit) {
-                        return SVI18n.t('{count}' + unit + ' ago', { count: count });
+                    var ago = String(lastActivity.ago || '').replace(/^(\d+)([smhd]) ago$/, function(match, count, unit) {
+                        return agoText(count, unit);
                     });
-                    laEl.textContent = SVI18n.t('Last stream {ago} by {user} – {title}', { ago: ago, user: lastActivity.user, title: lastActivity.title });
+                    laEl.textContent = SVI18n.t('Last stream {ago} by {user} \u2013 {title}', { ago: ago, user: lastActivity.user, title: lastActivity.title });
                     laEl.title = laEl.textContent;
                     laEl.style.display = '';
                 } else {
@@ -720,6 +732,7 @@ function renderStreams(sessions, lastActivity) {
             tmp.innerHTML = renderRow(s);
             var newEl = tmp.firstElementChild;
             if (newEl) {
+                newEl._svCard = cardState(s);
                 fragment.appendChild(newEl);
                 needRebindKill = true;
             }
@@ -740,22 +753,21 @@ function renderStreams(sessions, lastActivity) {
     applyDominantColors(container);
 }
 
-function svWidgetConfirm(opts) {
-    opts = opts || {};
+var _boxQueue = Promise.resolve();
+
+function stopBox(opts) {
+    _boxQueue = _boxQueue.then(function() { return openStopBox(opts); });
+    return _boxQueue;
+}
+
+function openStopBox(opts) {
     var modal     = document.getElementById('svWidgetConfirmModal');
-    var titleEl   = document.getElementById('svWidgetConfirmTitle');
-    var msgEl     = document.getElementById('svWidgetConfirmMsg');
     var okBtn     = document.getElementById('svWidgetConfirmOk');
     var cancelBtn = document.getElementById('svWidgetConfirmCancel');
 
-    if (!modal || !titleEl || !msgEl || !okBtn || !cancelBtn) {
-        return Promise.resolve(window.confirm((opts.title ? opts.title + '\n\n' : '') + (opts.message || '')));
-    }
-
-    titleEl.textContent = opts.title   || SVI18n.t("Confirm");
-    msgEl.textContent   = opts.message || '';
-    okBtn.textContent     = opts.okLabel     || 'OK';
-    cancelBtn.textContent = opts.cancelLabel || SVI18n.t("Cancel");
+    document.getElementById('svWidgetConfirmMsg').textContent = opts.message;
+    okBtn.textContent = opts.notice ? 'OK' : SVI18n.t('Stop');
+    cancelBtn.hidden  = !!opts.notice;
 
     return new Promise(function(resolve) {
         function cleanup(result) {
@@ -795,20 +807,17 @@ function onKillClick(e) {
     var serverId        = parseInt(btn.dataset.serverId, 10) || 0;
     var plexSessionUuid = btn.dataset.plexSessionUuid || '';
     var titleEl         = row && row.querySelector('.sv-stream__title');
-    var title           = titleEl ? titleEl.textContent : (sessionId || SVI18n.t("this stream"));
+    var title           = titleEl ? titleEl.textContent : (sessionId || SVI18n.t('this stream'));
 
-    svWidgetConfirm({
-        title:    SVI18n.t("Stop stream"),
-        message:  SVI18n.t('Stop stream "{title}"? This will immediately disconnect the user.', { title: title }),
-        okLabel:  SVI18n.t("Stop"),
-        cancelLabel: SVI18n.t("Cancel"),
+    stopBox({
+        message: SVI18n.t('Stop stream "{title}"? This will immediately disconnect the user.', { title: title }),
     }).then(function(ok) {
         if (!ok) return;
-        doKillSession(btn, row, serverId, sessionId, sessionKey, plexSessionUuid);
+        doKillSession(btn, row, serverId, sessionId, sessionKey, plexSessionUuid, titleEl ? titleEl.textContent : '');
     });
 }
 
-function doKillSession(btn, row, serverId, sessionId, sessionKey, plexSessionUuid) {
+function doKillSession(btn, row, serverId, sessionId, sessionKey, plexSessionUuid, title) {
     btn.disabled = true;
     btn.innerHTML = '<i class="fa fa-spinner fa-spin" aria-hidden="true"></i>';
 
@@ -823,6 +832,7 @@ function doKillSession(btn, row, serverId, sessionId, sessionKey, plexSessionUui
             session_id:        sessionId,
             session_key:       sessionKey,
             plex_session_uuid: plexSessionUuid || '',
+            title:             title,
             reason:            'Stream terminated by Unraid administrator',
             _svt:              _cfg.svToken || '',
         },
@@ -847,21 +857,22 @@ function doKillSession(btn, row, serverId, sessionId, sessionKey, plexSessionUui
                 }
 
                 stopPolling();
+                _requestNo++;
                 setTimeout(function() {
+                    _inFlight = false;
                     fetchSessions(function() { startPolling(); });
                 }, 3500);
             } else {
                 btn.disabled = false;
-                btn.innerHTML = SVI18n.t("STOP");
-                alert((SVI18n.t("Failed to stop stream:") + " ") + ((data && data.error) ? SVI18n.t(data.error) : SVI18n.t("Unknown error")));
+                btn.innerHTML = SVI18n.e('STOP');
+                stopBox({ notice: true, message: SVI18n.t('Failed to stop stream: {error}', { error: SVI18n.t((data && data.error) || 'Unknown error') }) });
+                fetchSessions();
             }
         },
         error: function(xhr) {
             btn.disabled = false;
-            btn.innerHTML = SVI18n.t("STOP");
-            var msg = (xhr.responseJSON && xhr.responseJSON.error)
-                ? SVI18n.t(xhr.responseJSON.error) : (xhr.statusText || SVI18n.t("Request failed"));
-            alert((SVI18n.t("Error stopping stream:") + " ") + msg);
+            btn.innerHTML = SVI18n.e('STOP');
+            stopBox({ notice: true, message: SVI18n.t('Error stopping stream: {error}', { error: SVI18n.t((xhr.responseJSON && xhr.responseJSON.error) || 'Request failed') }) });
         },
     });
 }
@@ -899,7 +910,7 @@ function updateErrorIndicator(stats) {
     var ec = DOM.errCount();
     if (eb) {
         eb.style.display = errCount > 0 ? '' : 'none';
-        eb.title = reasons.length ? reasons.join('\n') : SVI18n.t("One or more servers unreachable");
+        eb.title = reasons.length ? reasons.join('\n') : SVI18n.t('One or more servers unreachable');
     }
     if (ec) ec.textContent   = String(errCount);
 
@@ -919,12 +930,13 @@ function updateErrorIndicator(stats) {
 var _lastDockerHtml = '';
 
 function updateDockerStats(stats, activeStreams) {
-    if (!_cfg.showDocker || activeStreams === 0 || !Array.isArray(stats) || stats.length === 0) {
-        _lastDockerHtml = '';
-        var el = DOM.dockerStats();
-        if (el) el.innerHTML = '';
-        return;
-    }
+    _lastDockerHtml = _cfg.showDocker && activeStreams > 0 ? buildContainerStats(stats) + buildBandwidthStat() : '';
+    var el = DOM.dockerStats();
+    if (el) el.innerHTML = _lastDockerHtml;
+}
+
+function buildContainerStats(stats) {
+    if (!Array.isArray(stats) || stats.length === 0) return '';
 
     var totalCpu = 0;
     var totalMem = 0;
@@ -940,9 +952,8 @@ function updateDockerStats(stats, activeStreams) {
         memStr = Math.round(totalMem / 1048576) + ' MB';
     }
 
-    var cpuColor = totalCpu >= 70 ? '#e74c3c' : totalCpu >= 50 ? '#f39c12' : '';
-    var cpuFillColor = cpuColor || '#a3a3a3';
-    var cpuValStyle = cpuColor ? ' style="color:' + cpuColor + ';"' : '';
+    var cpuFillColor = totalCpu >= 70 ? '#e74c3c' : totalCpu >= 50 ? '#f39c12' : '#a3a3a3';
+    var cpuValStyle = totalCpu >= 50 ? ' style="color:var(--sv-text-' + (totalCpu >= 70 ? 'red' : 'amber') + ');"' : '';
     var cpuPct = Math.min(100, totalCpu);
 
     var memTotalBytes = 0;
@@ -951,7 +962,7 @@ function updateDockerStats(stats, activeStreams) {
     }
     var memPct = (memTotalBytes > 0) ? Math.min(100, (totalMem / memTotalBytes) * 100) : 30;
 
-    _lastDockerHtml = '<span class="sv-docker-stat">'
+    return '<span class="sv-docker-stat">'
         + '<span class="sv-docker-stat__label">CPU</span>'
         + '<span class="sv-docker-stat__bar"><span class="sv-docker-stat__fill sv-docker-stat__fill--cpu" style="width:' + cpuPct.toFixed(1) + '%;background:' + cpuFillColor + ';"></span></span>'
         + '<span class="sv-docker-stat__val"' + cpuValStyle + '>' + totalCpu.toFixed(1) + '%</span>'
@@ -960,10 +971,7 @@ function updateDockerStats(stats, activeStreams) {
         + '<span class="sv-docker-stat__label">RAM</span>'
         + '<span class="sv-docker-stat__bar"><span class="sv-docker-stat__fill sv-docker-stat__fill--ram" style="width:' + memPct.toFixed(1) + '%;"></span></span>'
         + '<span class="sv-docker-stat__val">' + memStr + '</span>'
-        + '</span>'
-        + buildBandwidthStat();
-
-    applyDockerHtml();
+        + '</span>';
 }
 
 function buildBandwidthStat() {
@@ -976,21 +984,16 @@ function buildBandwidthStat() {
     var ceiling = _cfg.bwCapacityKbps > 0 ? _cfg.bwCapacityKbps : 1000000;
     var pct = Math.min(100, (total / ceiling) * 100);
     return '<span class="sv-docker-stat sv-docker-stat--bw">'
-        + ("<span class=\"sv-docker-stat__label\">" + SVI18n.e("TOTAL BW") + "</span>")
+        + '<span class="sv-docker-stat__label">' + SVI18n.e('TOTAL BW') + '</span>'
         + '<span class="sv-docker-stat__bar"><span class="sv-docker-stat__fill sv-docker-stat__fill--bw" style="width:' + pct.toFixed(1) + '%;"></span></span>'
         + '<span class="sv-docker-stat__val">' + fmtBitrate(total) + '</span>'
         + '</span>';
 }
 
-function applyDockerHtml() {
-    var el = DOM.dockerStats();
-    if (el && _lastDockerHtml) el.innerHTML = _lastDockerHtml;
-}
-
 setInterval(function() {
     if (document.hidden || !_lastDockerHtml) return;
     var el = DOM.dockerStats();
-    if (el && el.innerHTML === '') applyDockerHtml();
+    if (el && el.innerHTML === '') el.innerHTML = _lastDockerHtml;
 }, 2000);
 
 var _dockerFetching = false;
@@ -1090,7 +1093,7 @@ function setPct(barId, pctId, pct) {
 }
 
 function startDockerPoll() {
-    if (_dockerPollTimer) return;
+    if (_dockerPollTimer || document.hidden) return;
     fetchDockerStats();
     _dockerPollTimer = setInterval(fetchDockerStats, 5000);
 }
@@ -1109,7 +1112,7 @@ function reloadOnce() {
 
 function showRetry() {
     var ts = DOM.timestamp();
-    if (ts) ts.textContent = fmtNow() + (" " + SVI18n.t("(retry in") + " ") + Math.ceil((_backoffUntil - Date.now()) / 1000) + 's)';
+    if (ts) ts.textContent = fmtNow() + ' ' + SVI18n.t('(retry in {seconds}s)', { seconds: Math.ceil((_backoffUntil - Date.now()) / 1000) });
 }
 
 function renderUnreachable() {
@@ -1117,7 +1120,7 @@ function renderUnreachable() {
     if (!container) return;
     container.innerHTML = buildSkeletons();
     var text = container.querySelector('.sv-loading__text');
-    if (text) text.textContent = SVI18n.t("Connection problem, retrying...");
+    if (text) text.textContent = SVI18n.t('Connection problem, retrying...');
     if (_emptyStateEl) _emptyStateEl.style.display = 'none';
 }
 
@@ -1132,7 +1135,14 @@ function fetchSessions(onDone) {
     _inFlight    = true;
     _lastFetchAt = Date.now();
 
-    var _inFlightTimeout = setTimeout(function() { _inFlight = false; }, 40000);
+    var requestNo = ++_requestNo;
+    var _inFlightTimeout = setTimeout(function() { if (requestNo === _requestNo) _inFlight = false; }, 40000);
+
+    function outdated() {
+        if (requestNo === _requestNo) return false;
+        if (typeof onDone === 'function') onDone('outdated', null);
+        return true;
+    }
 
     $.ajax({
         url:      '/plugins/streamviewer/include/streamviewer_api.php',
@@ -1146,6 +1156,7 @@ function fetchSessions(onDone) {
         dataType: 'json',
 
         success: function(data) {
+            if (outdated()) return;
             _backoffUntil = 0;
             _errorCount   = 0;
             _failures     = 0;
@@ -1193,8 +1204,9 @@ function fetchSessions(onDone) {
         },
 
         error: function(xhr, status) {
+            if (outdated()) return;
             var msg = (xhr.responseJSON && xhr.responseJSON.error)
-                ? SVI18n.t(xhr.responseJSON.error) : (status || SVI18n.t("Request failed"));
+                ? SVI18n.t(xhr.responseJSON.error) : (status || SVI18n.t('Request failed'));
 
             if (xhr.status === 403 && !_reloadScheduled) {
                 if (!_denied) {
@@ -1228,7 +1240,10 @@ function fetchSessions(onDone) {
             if (typeof onDone === 'function') onDone(msg, null);
         },
 
-        complete: function() { clearTimeout(_inFlightTimeout); _inFlight = false; },
+        complete: function() {
+            clearTimeout(_inFlightTimeout);
+            if (requestNo === _requestNo) _inFlight = false;
+        },
     });
 }
 
@@ -1237,7 +1252,7 @@ var _watchdogTimer = null;
 
 function startPolling() {
     stopPolling();
-    if (!_cfg.refreshEnabled || !(_cfg.refreshInterval > 0)) return;
+    if (document.hidden || !_cfg.refreshEnabled || !(_cfg.refreshInterval > 0)) return;
     _pollTimer = setInterval(fetchSessions, _cfg.refreshInterval);
     startWatchdog();
 }
@@ -1324,9 +1339,9 @@ function renderNoServers() {
     container.innerHTML = ''
         + '<div class="sv-no-servers-state">'
         + '<i class="fa fa-server sv-no-servers-icon" aria-hidden="true"></i>'
-        + ("<span class=\"sv-no-servers-title\">" + SVI18n.e("No media servers configured") + "</span>")
+        + '<span class="sv-no-servers-title">' + SVI18n.e('No media servers configured') + '</span>'
         + '<a class="sv-no-servers-btn" href="/Settings/StreamViewerSettings">'
-        + ("<i class=\"fa fa-cog\"></i>&nbsp;" + SVI18n.e("Open Settings"))
+        + '<i class="fa fa-cog"></i>&nbsp;' + SVI18n.e('Open Settings')
         + '</a>'
         + '</div>';
     if (_emptyStateEl) _emptyStateEl.style.display = 'none';
@@ -1409,6 +1424,7 @@ return {
     },
     stop: function() {
         _stopped = true;
+        _requestNo++;
         stopPolling();
         stopDockerPoll();
     },

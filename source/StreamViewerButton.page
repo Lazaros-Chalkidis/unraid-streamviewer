@@ -4,15 +4,25 @@ Icon="cast.svg"
 ---
 <?php
 require_once '/usr/local/emhttp/plugins/streamviewer/include/streamviewer_i18n.php';
-sv_i18n_init($locale ?? '');
 
 $sv_cfg   = @parse_plugin_cfg('streamviewer', true) ?: [];
 $sv_badge = ($sv_cfg['HEADER_SHOW_BADGE'] ?? '1') !== '0';
 $sv_popup = ($sv_cfg['HEADER_POPUP'] ?? '1') !== '0';
 $sv_ver   = rawurlencode(trim((string)@file_get_contents('/usr/local/emhttp/plugins/streamviewer/VERSION')) ?: 'dev');
+
+sv_i18n_init($locale ?? '');
 ?>
-<style>.nav-item.StreamViewerButton:not(.sv-on){display:none}</style>
+<style>
+.nav-item.StreamViewerButton:not(.sv-on) { display: none; }
+.StreamViewerButton a { position: relative; }
+.StreamViewerButton .sv-count { position: absolute; top: 0; right: .5rem; display: flex; font-size: 10px; line-height: 1; pointer-events: none; }
+.Theme--black .StreamViewerButton .sv-count { color: #486dba; }
+.Theme--white .StreamViewerButton .sv-count,
+.Theme--sidebar .StreamViewerButton .sv-count { color: #8ab8f0; }
+.Theme--sidebar .StreamViewerButton .sv-count { top: 4px; right: auto; left: 38px; }
+.Theme--sidebar .StreamViewerButton:hover .sv-count { color: #fff; }
+</style>
 <?php if ($sv_badge): ?>
-<?= sv_i18n_script() ?>
+<?= sv_i18n_script('?v=' . $sv_ver) ?>
 <script src="/plugins/streamviewer/js/streamviewer-header.js?v=<?= $sv_ver ?>" data-popup="<?= $sv_popup ? '1' : '0' ?>"></script>
 <?php endif; ?>

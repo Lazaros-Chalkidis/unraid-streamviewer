@@ -1,20 +1,36 @@
-/* Shared translations for the dashboard, statistics, settings and header popup. */
+/* ============================================================================
+   STREAM VIEWER
+   Copyright (C) 2026-27 Lazaros Chalkidis
+   License: GPLv3
+   ========================================================================= */
+
 window.SVI18n = (function () {
     'use strict';
-    function t(message, params) {
-        message = String(message);
+
+    function lookup(message) {
         var messages = window.svI18nMessages || {};
-        var translated = Object.prototype.hasOwnProperty.call(messages, message) && typeof messages[message] === 'string'
+        message = String(message);
+        return Object.prototype.hasOwnProperty.call(messages, message) && typeof messages[message] === 'string'
             ? messages[message] : message;
-        if (!params) return translated;
-        return translated.replace(/\{([a-zA-Z0-9_]+)\}/g, function (match, key) {
+    }
+
+    function fill(text, params) {
+        if (!params) return text;
+        return text.replace(/\{([a-zA-Z0-9_]+)\}/g, function (match, key) {
             return Object.prototype.hasOwnProperty.call(params, key) ? String(params[key]) : match;
         });
     }
-    function e(message, params) {
-        return t(message, params).replace(/[&<>"']/g, function (c) {
+
+    function esc(text) {
+        return text.replace(/[&<>"']/g, function (c) {
             return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
         });
     }
-    return { t: t, e: e };
+
+    return {
+        t: function (message, params) { return fill(lookup(message), params); },
+        e: function (message, params) { return esc(fill(lookup(message), params)); },
+        h: function (message, params) { return fill(esc(lookup(message)), params); },
+        n: function (count, one, many, params) { return fill(lookup(count === 1 ? one : many), params || { count: count }); }
+    };
 })();
