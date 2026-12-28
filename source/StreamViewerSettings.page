@@ -295,7 +295,7 @@ $lightClass   = $sv_light ? ' sv-light' : '';
 <link rel="stylesheet" type="text/css" href="/plugins/streamviewer/css/colors.css<?= $asset_ver ?>">
 <link rel="stylesheet" type="text/css" href="/plugins/streamviewer/css/settings.css<?= $asset_ver ?>">
 
-<form name="streamviewer_settings" method="post" class="streamviewer-settings<?= $lightClass ?>" autocomplete="off">
+<form name="streamviewer_settings" method="post" class="streamviewer-settings<?= $lightClass ?>" autocomplete="off"<?= sv_lang() ?>>
 
   <div class="sv-tabs" id="svTopTabs">
     <div class="sv-tab<?= $active_tab === 'widget'   ? ' active' : '' ?>" id="svTabWidget"   role="button" tabindex="0">
@@ -1096,7 +1096,7 @@ var cards = [];
 function showWarn(opts) {
 
     var prevFocus = document.activeElement;
-    var overlay   = document.createElement('div');
+    var overlay   = SVI18n.mark(document.createElement('div'));
     overlay.className = 'sv-warn-modal';
     overlay.classList.toggle('sv-light', document.querySelector('.streamviewer-settings').classList.contains('sv-light'));
     overlay.innerHTML =

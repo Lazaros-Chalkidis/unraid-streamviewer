@@ -20,9 +20,9 @@ function load(file) {
     return window.svI18nMessages;
 }
 
-function translator(catalogue) {
+function translator(catalogue, lang = '') {
     const window = { svI18nMessages: catalogue };
-    vm.runInNewContext(script, { window });
+    vm.runInNewContext(script, { window, document: { currentScript: { lang } } });
     return window.SVI18n;
 }
 
@@ -79,6 +79,11 @@ test('every catalogue has the same messages and four different switch labels', (
         assert.deepEqual(Object.keys(loaded).sort(), keys, file);
         assert.equal(new Set(['Show', 'Hide', 'Enabled', 'Disabled'].map((k) => loaded[k])).size, 4, file);
     }
+});
+
+test('an element made by a script takes the language of the catalogue', () => {
+    assert.deepEqual(translator(messages, 'zh-TW').mark({}), { lang: 'zh-TW' });
+    assert.deepEqual(translator({}).mark({}), {});
 });
 
 test('no element lookup takes a translated word', () => {

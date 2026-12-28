@@ -67,6 +67,7 @@ function StreamViewerButton(){
 
         var link = navItem.querySelector('a');
         if(link){
+            SVI18n.mark(link);
             link.title = SVI18n.t('Active Streams');
             link.setAttribute('aria-label', SVI18n.t('Active Streams'));
             var label = link.querySelector('span');

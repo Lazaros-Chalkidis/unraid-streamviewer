@@ -67,7 +67,7 @@ $live_config_json = json_encode($live_config, JSON_UNESCAPED_SLASHES | JSON_HEX_
 <?= sv_i18n_script($asset_ver) ?>
 <script>window.svToolConfig = <?= $tile_config_json ?>;</script>
 
-<div class="svt-wrapper<?= $lightClass ?>">
+<div class="svt-wrapper<?= $lightClass ?>"<?= sv_lang() ?>>
 
   <div class="svt-tabs">
     <div class="svt-tab active" id="svtTabDashboard" role="button" tabindex="0">

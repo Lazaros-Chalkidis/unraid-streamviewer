@@ -3,6 +3,7 @@
 # Copyright (C) 2026-27 Lazaros Chalkidis - License: GPLv3
 
 PLUGIN_NAME="streamviewer"
+PLUGIN_TITLE="Stream Viewer"
 AUTHOR="Lazaros Chalkidis"
 GIT_URL="https://github.com/Lazaros-Chalkidis/unraid-streamviewer"
 PACKAGE_DIR_FINAL="packages"
@@ -35,6 +36,14 @@ fi
 
 CHANGELOG_MD_FILE="CHANGELOG.md"
 if [[ -f "$CHANGELOG_MD_FILE" ]]; then
+    CHANGELOG_TITLE=$(grep -m1 '#' "$CHANGELOG_MD_FILE" | sed -E 's/^[^#]*#+[[:space:]]*//; s/[[:space:]]+$//')
+    if [[ "$CHANGELOG_TITLE" != "$PLUGIN_TITLE" ]]; then
+        echo "Build stopped."
+        echo "  CHANGELOG.md title : ${CHANGELOG_TITLE:-none found}"
+        echo "  Plugin being built : ${PLUGIN_TITLE}"
+        echo "  Put the CHANGELOG.md of ${PLUGIN_TITLE} in its place, then build again."
+        exit 1
+    fi
     CHANGES_BLOCK="$(cat "$CHANGELOG_MD_FILE")"
 else
     CHANGES_BLOCK="### ${VERSION}
@@ -297,7 +306,7 @@ cat > "${PLUGIN_NAME}.plg" << EOF
  <!ENTITY launch    "Settings/StreamViewerSettings">
 ]>
 
-<PLUGIN name="&name;" Title="Stream Viewer" author="&author;" version="&version;"
+<PLUGIN name="&name;" Title="${PLUGIN_TITLE}" author="&author;" version="&version;"
         pluginURL="&selfURL;" launch="&launch;"
         icon="img/streamviewerplugin.png"
         min="7.2.0"

@@ -58,7 +58,7 @@ Under Tools > Viewers Suite > Stream Viewer. Every tab except Active Stream/s ne
 - Detection of a local Plex container that is reached through a remote address, with a one-click switch to the local one
 
 **Languages**
-- The interface follows the language of Unraid: English, French, German, Greek, Italian or Spanish. Any other language shows English
+- The interface follows the language of Unraid: English, Chinese (Simplified and Traditional), French, German, Greek, Italian, Portuguese (Portugal and Brazil), Russian, Spanish or Swedish. Any other language shows English
 
 ## Guide
 
@@ -254,7 +254,7 @@ While something is playing, a play icon with the number of streams sits in the h
 ./build.sh a
 ```
 
-The version is the build date. The build writes `packages/streamviewer-<version>.txz` and `streamviewer.plg`. A build stops when the package cannot be written or xmllint finds a fault in the plg, and a release build also stops unless the top entry of CHANGELOG.md is the version being built.
+The version is the build date. The build writes `packages/streamviewer-<version>.txz` and `streamviewer.plg`. A build stops when the title of CHANGELOG.md is not `Stream Viewer`, the package cannot be written or xmllint finds a fault in the plg, and a release build also stops unless the top entry of CHANGELOG.md is the version being built.
 
 **Project Structure**
 
@@ -286,7 +286,13 @@ unraid-streamviewer/
 │   │   ├── el_GR.js
 │   │   ├── es_ES.js
 │   │   ├── fr_FR.js
-│   │   └── it_IT.js
+│   │   ├── it_IT.js
+│   │   ├── pt_BR.js
+│   │   ├── pt_PT.js
+│   │   ├── ru_RU.js
+│   │   ├── sv_SE.js
+│   │   ├── zh_CN.js
+│   │   └── zh_TW.js
 │   ├── img/
 │   │   ├── streamviewer.png
 │   │   ├── streamviewerplugin.png

@@ -7,6 +7,9 @@
 window.SVI18n = (function () {
     'use strict';
 
+    var script = document.currentScript;
+    var lang = script ? script.lang : '';
+
     function lookup(message) {
         var messages = window.svI18nMessages || {};
         message = String(message);
@@ -31,6 +34,7 @@ window.SVI18n = (function () {
         t: function (message, params) { return fill(lookup(message), params); },
         e: function (message, params) { return esc(fill(lookup(message), params)); },
         h: function (message, params) { return fill(esc(lookup(message)), params); },
-        n: function (count, one, many, params) { return fill(lookup(count === 1 ? one : many), params || { count: count }); }
+        n: function (count, one, many, params) { return fill(lookup(count === 1 ? one : many), params || { count: count }); },
+        mark: function (el) { if (lang) el.lang = lang; return el; }
     };
 })();

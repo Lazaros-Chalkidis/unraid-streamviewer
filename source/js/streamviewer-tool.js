@@ -122,7 +122,7 @@ function loadStats() {
         if (el) el.textContent = formatNumber(data.total_plays || 0);
 
         el = DOM.hours();
-        if (el) el.innerHTML = formatNumber(data.hours_watched || 0) + '<span class="svt-unit">h</span>';
+        if (el) el.innerHTML = unitsHtml('{hours}h', { hours: formatNumber(data.hours_watched || 0) });
 
         el = DOM.users();
         if (el) el.textContent = formatNumber(data.unique_users || 0);
@@ -308,7 +308,7 @@ function loadTopMedia() {
                   +   '<div class="svt-list-item__name" title="' + esc(m.title) + '">' + esc(m.title) + '</div>'
                   +   '<div class="svt-list-item__meta">' + esc(SVI18n.n(m.plays, '1 play', '{count} plays')) + ' &middot; ' + esc(SVI18n.n(m.users, '1 user', '{count} users')) + '</div>'
                   + '</div>'
-                  + '<div class="svt-list-item__hours">' + m.hours + 'h</div>'
+                  + '<div class="svt-list-item__hours">' + esc(hoursText(m.hours)) + '</div>'
                   + '</div>';
         }
         el.innerHTML = html;
@@ -335,7 +335,7 @@ function loadTopUsers() {
                   +   '<div class="svt-list-item__name" title="' + esc(u.user) + '">' + esc(u.user) + '</div>'
                   +   '<div class="svt-list-item__meta">' + esc(SVI18n.n(u.plays, '1 play', '{count} plays')) + ' &middot; ' + serverNames(u.servers) + '</div>'
                   + '</div>'
-                  + '<div class="svt-list-item__hours">' + u.hours + 'h</div>'
+                  + '<div class="svt-list-item__hours">' + esc(hoursText(u.hours)) + '</div>'
                   + '</div>';
         }
         el.innerHTML = html;
@@ -421,6 +421,16 @@ function formatNumber(n) {
     return n.toLocaleString();
 }
 
+function hoursText(n) {
+    return SVI18n.t('{hours}h', { hours: n });
+}
+
+function unitsHtml(message, values) {
+    return SVI18n.e(message).replace(/\{(\w+)\}|[^\s{]+/g, function(part, key) {
+        return key ? values[key] : '<span class="svt-unit">' + part + '</span>';
+    });
+}
+
 function formatDate(ts) {
     if (!ts) return '-';
     var d = new Date(ts * 1000);
@@ -444,7 +454,7 @@ var _sizeSpan = null;
 function autoSizeSelect(sel) {
     if (!sel) return;
     if (!_sizeSpan) {
-        _sizeSpan = document.createElement('span');
+        _sizeSpan = SVI18n.mark(document.createElement('span'));
         _sizeSpan.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;';
         document.body.appendChild(_sizeSpan);
     }
@@ -740,7 +750,7 @@ function loadUserStats() {
         el = document.getElementById('svt-u-avg-plays');
         if (el) el.textContent = formatNumber(data.avg_plays || 0);
         el = document.getElementById('svt-u-avg-hours');
-        if (el) el.innerHTML = formatNumber(data.avg_hours || 0) + '<span class="svt-unit">h</span>';
+        if (el) el.innerHTML = unitsHtml('{hours}h', { hours: formatNumber(data.avg_hours || 0) });
 
         var container = document.getElementById('svt-users-container');
         if (!container) return;
@@ -815,7 +825,7 @@ function loadUserStats() {
             }
             html += '<div class="svt-user-stats' + (_hasDownloads ? ' svt-user-stats--dl' : '') + '">';
             html += '<div class="svt-user-stat" style="' + tint + '"><div class="svt-user-stat__val">' + formatNumber(u.plays) + '</div><div class="svt-user-stat__label">' + SVI18n.e('Plays') + '</div></div>';
-            html += '<div class="svt-user-stat" style="' + tint + '"><div class="svt-user-stat__val">' + formatNumber(u.hours) + '<span class="svt-unit">h</span></div><div class="svt-user-stat__label">' + SVI18n.e('Watch time') + '</div></div>';
+            html += '<div class="svt-user-stat" style="' + tint + '"><div class="svt-user-stat__val">' + unitsHtml('{hours}h', { hours: formatNumber(u.hours) }) + '</div><div class="svt-user-stat__label">' + SVI18n.e('Watch time') + '</div></div>';
             html += '<div class="svt-user-stat" style="' + tint + '"><div class="svt-user-stat__val" style="color:var(--sv-text-red);">' + formatNumber(media.movie || 0) + '</div><div class="svt-user-stat__label">' + SVI18n.e('Movies') + '</div></div>';
             html += '<div class="svt-user-stat" style="' + tint + '"><div class="svt-user-stat__val" style="color:var(--sv-text-blue);">' + formatNumber(media.episode || 0) + '</div><div class="svt-user-stat__label">' + SVI18n.e('Episodes') + '</div></div>';
             if (_hasDownloads) {
@@ -957,13 +967,13 @@ function loadHistoryTab() {
         el = document.getElementById('svt-h-total');
         if (el) el.textContent = formatNumber(data.total || 0);
         el = document.getElementById('svt-h-time');
-        if (el) el.innerHTML = formatNumber(Math.round((data.total_sec || 0) / 3600 * 10) / 10) + '<span class="svt-unit">h</span>';
+        if (el) el.innerHTML = unitsHtml('{hours}h', { hours: formatNumber(Math.round((data.total_sec || 0) / 3600 * 10) / 10) });
         el = document.getElementById('svt-h-avg');
         if (el) {
-            var avg = data.avg_sec || 0;
-            el.innerHTML = avg >= 3600
-                ? Math.floor(avg / 3600) + '<span class="svt-unit">h</span> ' + Math.round((avg % 3600) / 60) + '<span class="svt-unit">m</span>'
-                : Math.round(avg / 60) + '<span class="svt-unit">m</span>';
+            var avg = Math.round((data.avg_sec || 0) / 60);
+            el.innerHTML = avg >= 60
+                ? unitsHtml('{hours}h {minutes}m', { hours: Math.floor(avg / 60), minutes: avg % 60 })
+                : unitsHtml('{minutes}m', { minutes: avg });
         }
         el = document.getElementById('svt-h-remote');
         if (el) {
@@ -1174,7 +1184,7 @@ function loadGraphs() {
             data: { labels: wtLabels, datasets: wtDatasets },
             options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: grBaseTooltip() },
                 scales: { x: { ticks: { color: grTick(), font: { size: 15 } }, grid: { display: false } },
-                          y: { ticks: { color: grTick(), font: { size: 15 }, callback: function(v) { return v + 'h'; } }, grid: { color: grGrid() }, beginAtZero: true } },
+                          y: { ticks: { color: grTick(), font: { size: 15 }, callback: function(v) { return hoursText(v); } }, grid: { color: grGrid() }, beginAtZero: true } },
                 interaction: { mode: 'index', intersect: false } }
         });
 
@@ -1228,8 +1238,8 @@ function loadGraphs() {
         grMakeChart('svt-gr-users', {
             type: 'bar',
             data: { labels: uaLabels, datasets: [{ data: uaData, backgroundColor: uaColors, borderRadius: 4, maxBarThickness: 20 }] },
-            options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: $.extend(grBaseTooltip(), { callbacks: { label: function(it) { return it.parsed.x + 'h'; } } }) },
-                scales: { x: { ticks: { color: grTick(), font: { size: 15 }, callback: function(v) { return v + 'h'; } }, grid: { color: grGrid() }, beginAtZero: true },
+            options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: $.extend(grBaseTooltip(), { callbacks: { label: function(it) { return hoursText(it.parsed.x); } } }) },
+                scales: { x: { ticks: { color: grTick(), font: { size: 15 }, maxRotation: 0, autoSkipPadding: 12, callback: function(v) { return hoursText(v); } }, grid: { color: grGrid() }, beginAtZero: true },
                           y: { ticks: { color: grTick(), font: { size: 16 } }, grid: { display: false } } } }
         });
 

@@ -1,6 +1,15 @@
 
 # Stream Viewer
 
+## v2026.12.28
+
+### New
+- Languages. The interface is now also in Chinese (Simplified and Traditional), Portuguese (Portugal and Brazil), Russian and Swedish.
+
+### Bug Fixes
+- Statistics page: the letters next to the hours and minutes, such as 16.6h, stayed the English ones in every language. They are now translated too.
+- History tab: just under a full hour the average duration read 60m, or 1h 60m. It now reads 1h 0m and 2h 0m.
+
 ## v2026.12.26
 
 ### New

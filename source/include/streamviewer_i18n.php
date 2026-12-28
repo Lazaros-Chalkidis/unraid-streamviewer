@@ -49,6 +49,11 @@ function sv_option($message) {
     return isset($sv_i18n_messages[$message]) ? sv_e($message) : _($message);
 }
 
+function sv_lang() {
+    global $sv_i18n_locale;
+    return empty($sv_i18n_locale) ? '' : ' lang="' . str_replace('_', '-', $sv_i18n_locale) . '"';
+}
+
 function sv_i18n_script($ver) {
     global $sv_i18n_locale;
     static $printed = false;
@@ -56,5 +61,5 @@ function sv_i18n_script($ver) {
     $printed = true;
     $base    = '/plugins/streamviewer/';
     return (empty($sv_i18n_locale) ? '' : '<script src="' . $base . 'languages/' . $sv_i18n_locale . '.js' . $ver . '"></script>')
-        . '<script src="' . $base . 'js/streamviewer-i18n.js' . $ver . '"></script>';
+        . '<script src="' . $base . 'js/streamviewer-i18n.js' . $ver . '"' . sv_lang() . '></script>';
 }

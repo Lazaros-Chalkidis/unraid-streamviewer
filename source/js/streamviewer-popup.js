@@ -92,7 +92,7 @@ function setText(id, txt) {
 }
 
 function build() {
-    _box = document.createElement('div');
+    _box = SVI18n.mark(document.createElement('div'));
     _box.id = 'sv-pop';
     _box.className = 'sv-pop';
     _box.tabIndex = -1;
@@ -101,7 +101,7 @@ function build() {
     _box.innerHTML = BOX_HTML;
     document.body.appendChild(_box);
 
-    _modal = document.createElement('div');
+    _modal = SVI18n.mark(document.createElement('div'));
     _modal.className = 'sv-w-modal-host';
     _modal.innerHTML = MODAL_HTML;
     document.body.appendChild(_modal);

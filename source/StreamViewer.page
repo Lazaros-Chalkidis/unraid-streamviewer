@@ -120,10 +120,11 @@ $render_tile = static function(
     string $lightClass,
     string $confirm_modal_html
 ) use ($asset_ver): string {
+    $lang = sv_lang();
     return <<<HTML
 <link rel="stylesheet" type="text/css" href="/plugins/streamviewer/css/colors.css{$asset_ver}">
 <link rel="stylesheet" type="text/css" href="/plugins/streamviewer/css/widget.css{$asset_ver}">
-<tbody id="db-streamviewer" title="{$tile_title}" class="{$lightClass}">
+<tbody id="db-streamviewer" title="{$tile_title}" class="{$lightClass}"{$lang}>
     <tr>
         <td class="next" colspan="3">
             {$header_html}
